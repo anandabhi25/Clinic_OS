@@ -2,162 +2,80 @@
 
 import { useMemo, useState } from "react";
 import { AuthGate, useAuth } from "@/src/components/AuthGate";
-import { ErrorBoundary, ToastProvider, useToast } from "@/src/components/ui/Primitives";
+import {
+  ErrorBoundary,
+  Modal,
+  StatusPill,
+  ToastProvider,
+  useToast,
+} from "@/src/components/ui/Primitives";
 import { ApprovalsView } from "@/src/components/views/ApprovalsView";
 import { ClinicCalendarView } from "@/src/components/views/ClinicCalendarView";
+import { CommandCentreView } from "@/src/components/views/CommandCentreView";
 import { ConsultationsView } from "@/src/components/views/ConsultationsView";
 import { DoctorsView } from "@/src/components/views/DoctorsView";
 import { FollowUpsView } from "@/src/components/views/FollowUpsView";
 import { PatientsView } from "@/src/components/views/PatientsView";
-import { findNextAvailableSlots } from "@/src/lib/domain/bookings";
-import { formatIstDayHeader, getIstDateKey } from "@/src/lib/domain/ist-time";
+import { VoiceDeskView } from "@/src/components/views/VoiceDeskView";
+import { formatIstDayHeader, formatIstShortDate, formatIstTime } from "@/src/lib/domain/ist-time";
+import { computeClinicMetrics, type ClinicAlert } from "@/src/lib/domain/metrics";
+import {
+  ALL_STAFF_ROLES,
+  canViewAuditLog,
+  formatRoleLabel,
+} from "@/src/lib/domain/permissions";
+import { LanguageProvider, LanguageToggle, T, useLanguage } from "@/src/lib/i18n";
 import {
   ClinicStoreProvider,
   useClinicStore,
 } from "@/src/lib/store/ClinicStoreProvider";
-import { LanguageProvider, LanguageToggle, T, useLanguage } from "@/src/lib/i18n";
+import type { AppView, StaffRole } from "@/src/lib/types";
 
-type View =
-  | "Command centre"
-  | "Voice desk"
-  | "Approvals"
-  | "Clinic calendar"
-  | "Consultations"
-  | "Patients"
-  | "Follow-ups"
-  | "Doctors";
-
-type BookingState = "Needs review" | "Approved" | "Rejected";
-
-type Booking = {
-  id: string;
-  patient: string;
-  phone: string;
-  specialty: "Dermatology" | "Orthopaedics";
-  doctor: string;
-  time: string;
-  intent: string;
-  language: "Hindi" | "English";
-  confidence: number;
-  state: BookingState;
-};
-
-type LegacyDoctor = {
-  id: string;
-  name: string;
-  initials: string;
-  specialty: "Dermatology" | "Orthopaedics";
-  shift: string;
-  status: "On time" | "Running late" | "On leave";
-  accent: string;
-};
-
-const navigation: { label: View; icon: string }[] = [
+const NAVIGATION: { label: AppView; icon: string }[] = [
   { label: "Command centre", icon: "⌂" },
-  { label: "Voice desk", icon: "◖" },
   { label: "Approvals", icon: "✓" },
   { label: "Clinic calendar", icon: "▦" },
   { label: "Consultations", icon: "✚" },
   { label: "Patients", icon: "◎" },
   { label: "Follow-ups", icon: "↻" },
   { label: "Doctors", icon: "♙" },
+  { label: "Voice desk", icon: "◖" },
 ];
 
-const initialBookings: Booking[] = [
-  {
-    id: "BK-1048",
-    patient: "Riya Sharma",
-    phone: "+91 98••• 4312",
-    specialty: "Dermatology",
-    doctor: "Dr Meera Kapoor",
-    time: "Today · 5:30 PM",
-    intent: "Itchy rash on forearms for three days",
-    language: "Hindi",
-    confidence: 96,
-    state: "Needs review",
+const VIEW_HEADERS: Record<AppView, { title: string; subtitle: string }> = {
+  "Command centre": {
+    title: "Command centre",
+    subtitle: "A live view of appointments, approvals, doctors, and clinical follow-ups.",
   },
-  {
-    id: "BK-1047",
-    patient: "Arjun Verma",
-    phone: "+91 87••• 2091",
-    specialty: "Orthopaedics",
-    doctor: "Dr Vikram Rao",
-    time: "Today · 6:00 PM",
-    intent: "Knee pain after a weekend football injury",
-    language: "English",
-    confidence: 91,
-    state: "Needs review",
+  Approvals: {
+    title: "Booking approvals",
+    subtitle: "Every hold requires staff approval and clash protection before confirming.",
   },
-  {
-    id: "BK-1042",
-    patient: "Sunita Yadav",
-    phone: "+91 99••• 8864",
-    specialty: "Dermatology",
-    doctor: "Dr Kabir Anand",
-    time: "Tomorrow · 11:15 AM",
-    intent: "Follow-up for acne medication",
-    language: "Hindi",
-    confidence: 98,
-    state: "Approved",
+  "Clinic calendar": {
+    title: "Shared clinic calendar",
+    subtitle: "One operating calendar with doctor lanes, Today/Tomorrow/Week views, and clash checks.",
   },
-];
-
-const initialDoctors: LegacyDoctor[] = [
-  {
-    id: "DR-01",
-    name: "Dr Meera Kapoor",
-    initials: "MK",
-    specialty: "Dermatology",
-    shift: "10:00 AM – 2:00 PM",
-    status: "On time",
-    accent: "mint",
+  Consultations: {
+    title: "Consultation review",
+    subtitle: "Editable visit summaries, dynamic prescriptions, doctor sign-off, and auto follow-ups.",
   },
-  {
-    id: "DR-02",
-    name: "Dr Vikram Rao",
-    initials: "VR",
-    specialty: "Orthopaedics",
-    shift: "4:00 PM – 8:00 PM",
-    status: "Running late",
-    accent: "blue",
+  Patients: {
+    title: "Patient records",
+    subtitle: "Clinic-owned directory with longitudinal visits, signed notes, and follow-ups.",
   },
-  {
-    id: "DR-03",
-    name: "Dr Kabir Anand",
-    initials: "KA",
-    specialty: "Dermatology",
-    shift: "9:30 AM – 1:30 PM",
-    status: "On time",
-    accent: "amber",
+  "Follow-ups": {
+    title: "Follow-up engine",
+    subtitle: "Trackable care tasks, outreach logging, and clinic automation rules.",
   },
-  {
-    id: "DR-04",
-    name: "Dr Naina Singh",
-    initials: "NS",
-    specialty: "Orthopaedics",
-    shift: "11:00 AM – 3:00 PM",
-    status: "On leave",
-    accent: "violet",
+  Doctors: {
+    title: "Doctor management",
+    subtitle: "Manage doctors, shifts, leave status, and administrator-only staff invitations.",
   },
-  {
-    id: "DR-05",
-    name: "Dr Pranav Iyer",
-    initials: "PI",
-    specialty: "Orthopaedics",
-    shift: "5:00 PM – 9:00 PM",
-    status: "On time",
-    accent: "rose",
+  "Voice desk": {
+    title: "Voice desk",
+    subtitle: "Scripted bilingual receptionist simulator wired into the live booking approval queue.",
   },
-];
-
-const schedule = [
-  { time: "09:30", patient: "Anaya Joshi", doctor: "Dr Kabir Anand", type: "Follow-up", status: "Checked in" },
-  { time: "10:00", patient: "Mohit Bansal", doctor: "Dr Meera Kapoor", type: "New patient", status: "In consult" },
-  { time: "10:30", patient: "Priya Nair", doctor: "Dr Meera Kapoor", type: "Procedure review", status: "Waiting" },
-  { time: "11:15", patient: "Dev Malhotra", doctor: "Dr Naina Singh", type: "Knee pain", status: "Needs reassign" },
-  { time: "12:00", patient: "Neha Gupta", doctor: "Dr Kabir Anand", type: "New patient", status: "Confirmed" },
-  { time: "17:30", patient: "Riya Sharma", doctor: "Dr Meera Kapoor", type: "AI draft", status: "Soft hold" },
-];
+};
 
 function Logo() {
   return (
@@ -173,28 +91,31 @@ function Logo() {
   );
 }
 
-function StatusPill({ children, tone = "neutral" }: { children: React.ReactNode; tone?: string }) {
-  return <span className={`status-pill ${tone}`}>{children}</span>;
-}
-
-function Avatar({ doctor }: { doctor: LegacyDoctor }) {
-  return <span className={`avatar ${doctor.accent}`}>{doctor.initials}</span>;
-}
-
-function Header({
+function TopHeader({
   title,
   subtitle,
   alerts,
+  onSelectAlert,
 }: {
   title: string;
   subtitle: string;
-  alerts: number;
+  alerts: ClinicAlert[];
+  onSelectAlert: (view: AppView) => void;
 }) {
   const { user, signOut } = useAuth();
+  const { workspace } = useClinicStore();
   const { t } = useLanguage();
+  const [alertsOpen, setAlertsOpen] = useState(false);
+
   const displayName = user.fullName || user.email.split("@")[0] || "Clinic staff";
-  const initials = displayName.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-  const role = user.requestedRole.replaceAll("_", " ").toLowerCase();
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <header className="topbar">
       <div>
@@ -204,15 +125,69 @@ function Header({
       </div>
       <div className="top-actions">
         <LanguageToggle />
-        <button className="icon-button" aria-label={`${alerts} alerts`}>
-          <span>♢</span>
-          {alerts > 0 && <b>{alerts}</b>}
-        </button>
-        <button className="profile" onClick={signOut} title="Sign out">
+
+        <div className="popover-anchor">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`${alerts.length} clinic alerts`}
+            aria-expanded={alertsOpen}
+            onClick={() => setAlertsOpen((open) => !open)}
+          >
+            <span>♢</span>
+            {alerts.length > 0 && <b>{alerts.length}</b>}
+          </button>
+
+          {alertsOpen && (
+            <div className="popover-menu" role="dialog" aria-label="Clinic alerts">
+              <div className="panel-heading" style={{ marginBottom: 8 }}>
+                <div>
+                  <p className="eyebrow">LIVE ALERTS</p>
+                  <h2 style={{ fontSize: 16, margin: 0 }}>Action needed ({alerts.length})</h2>
+                </div>
+                <button
+                  type="button"
+                  className="form-close"
+                  onClick={() => setAlertsOpen(false)}
+                  aria-label="Close alerts"
+                >
+                  ×
+                </button>
+              </div>
+              {alerts.length === 0 ? (
+                <p style={{ color: "var(--muted)", margin: "10px 0 0", fontSize: 13 }}>
+                  All clear — no pending holds, leave conflicts, or overdue follow-ups.
+                </p>
+              ) : (
+                alerts.map((alert) => (
+                  <button
+                    type="button"
+                    key={alert.id}
+                    className="popover-item"
+                    onClick={() => {
+                      setAlertsOpen(false);
+                      onSelectAlert(alert.targetView);
+                    }}
+                  >
+                    <div className="timeline-card-head" style={{ marginBottom: 2 }}>
+                      <strong style={{ fontSize: 13 }}>{alert.title}</strong>
+                      <StatusPill tone={alert.severity === "danger" ? "danger" : alert.severity === "warning" ? "warning" : "active"}>
+                        Open →
+                      </StatusPill>
+                    </div>
+                    <small style={{ color: "var(--muted)" }}>{alert.detail}</small>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        <button type="button" className="profile" onClick={() => void signOut()} title="Sign out">
           <span>{initials}</span>
           <div>
             <strong>{displayName}</strong>
-            <small>{role} · Sign out</small>
+            <small>{formatRoleLabel(workspace.role)} · Sign out</small>
           </div>
         </button>
       </div>
@@ -220,443 +195,529 @@ function Header({
   );
 }
 
-function MetricCard({
-  label,
-  value,
-  note,
-  tone,
-  spark,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  tone: string;
-  spark: number[];
-}) {
-  return (
-    <article className="metric-card">
-      <div className="metric-head">
-        <span className={`metric-icon ${tone}`}>{label.slice(0, 1)}</span>
-        <span className="trend">↗ {note}</span>
-      </div>
-      <strong>{value}</strong>
-      <p>{label}</p>
-      <div className={`spark ${tone}`} aria-hidden="true">
-        {spark.map((height, index) => (
-          <i key={index} style={{ height: `${height}%` }} />
-        ))}
-      </div>
-    </article>
-  );
-}
-
-function CommandCentre({
-  bookings,
-  doctors,
-  onNavigate,
-}: {
-  bookings: Booking[];
-  doctors: LegacyDoctor[];
-  onNavigate: (view: View) => void;
-}) {
-  const pending = bookings.filter((booking) => booking.state === "Needs review");
-  return (
-    <>
-      <Header
-        title="Command centre"
-        subtitle="A live view of calls, appointments and clinical follow-ups."
-        alerts={pending.length + 2}
-      />
-
-      <section className="metric-grid" aria-label="Today’s clinic performance">
-        <MetricCard label="Appointments today" value="42" note="8%" tone="teal" spark={[34, 48, 44, 62, 58, 74, 86]} />
-        <MetricCard label="Calls resolved by AI" value="87%" note="12%" tone="blue" spark={[28, 42, 51, 47, 66, 78, 84]} />
-        <MetricCard label="Average wait" value="18 min" note="-21%" tone="amber" spark={[88, 74, 79, 61, 56, 48, 39]} />
-        <MetricCard label="Follow-ups recovered" value="₹18.5k" note="16%" tone="violet" spark={[21, 30, 37, 46, 56, 67, 82]} />
-      </section>
-
-      <section className="dashboard-grid">
-        <article className="panel live-queue">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow"><T>LIVE OPERATIONS</T></p>
-              <h2><T>Today’s patient flow</T></h2>
-            </div>
-            <button className="text-button" onClick={() => onNavigate("Clinic calendar")}><T>Open calendar →</T></button>
-          </div>
-          <div className="queue-list">
-            {schedule.slice(0, 4).map((item) => (
-              <div className="queue-row" key={`${item.time}-${item.patient}`}>
-                <time>{item.time}</time>
-                <span className="patient-dot">{item.patient.slice(0, 1)}</span>
-                <div>
-                  <strong>{item.patient}</strong>
-                  <small>{item.type} · {item.doctor}</small>
-                </div>
-                <StatusPill tone={item.status === "Needs reassign" ? "danger" : item.status === "In consult" ? "active" : "neutral"}>
-                  {item.status}
-                </StatusPill>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="panel approval-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow"><T>HUMAN CHECKPOINT</T></p>
-              <h2><T>AI booking drafts</T></h2>
-            </div>
-            <span className="count-badge">{pending.length}</span>
-          </div>
-          {pending.map((booking) => (
-            <button className="approval-preview" key={booking.id} onClick={() => onNavigate("Approvals")}>
-              <span className="language-tag">{booking.language === "Hindi" ? "हि" : "EN"}</span>
-              <span>
-                <strong>{booking.patient}</strong>
-                <small>{booking.time} · {booking.doctor}</small>
-              </span>
-              <b>{booking.confidence}%</b>
-            </button>
-          ))}
-          {pending.length === 0 && <div className="empty-state"><T>All booking drafts are reviewed.</T></div>}
-        </article>
-      </section>
-
-      <section className="dashboard-grid lower-grid">
-        <article className="panel doctor-strip">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow"><T>CARE TEAM</T></p>
-              <h2><T>Doctor status</T></h2>
-            </div>
-            <button className="text-button" onClick={() => onNavigate("Doctors")}><T>Manage team →</T></button>
-          </div>
-          <div className="doctor-cards">
-            {doctors.slice(0, 4).map((doctor) => (
-              <div className="doctor-mini" key={doctor.id}>
-                <Avatar doctor={doctor} />
-                <div>
-                  <strong>{doctor.name}</strong>
-                  <small>{doctor.specialty}</small>
-                </div>
-                <StatusPill tone={doctor.status === "On time" ? "active" : doctor.status === "Running late" ? "warning" : "neutral"}>
-                  {doctor.status}
-                </StatusPill>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="panel followup-card">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow"><T>CARE CONTINUITY</T></p>
-              <h2><T>Follow-up pulse</T></h2>
-            </div>
-            <button className="text-button" onClick={() => onNavigate("Follow-ups")}><T>View queue →</T></button>
-          </div>
-          <div className="followup-chart">
-            <div className="donut"><span><strong>74%</strong><small><T>completed</T></small></span></div>
-            <div className="followup-legend">
-              <p><i className="complete" /> 48 completed</p>
-              <p><i className="due" /> 12 due today</p>
-              <p><i className="overdue" /> 5 overdue</p>
-            </div>
-          </div>
-        </article>
-      </section>
-    </>
-  );
-}
-
-function VoiceDesk({ onDraft }: { onDraft: () => void }) {
-  const [phase, setPhase] = useState<"idle" | "calling" | "complete">("idle");
-  const [language, setLanguage] = useState<"Hindi" | "English">("Hindi");
-  const transcript =
-    language === "Hindi"
-      ? [
-          ["AI", "नमस्ते, सारथी क्लिनिक। मैं आपकी कैसे मदद कर सकती हूँ?"],
-          ["Patient", "मेरे हाथों पर तीन दिन से लाल rash और खुजली है।"],
-          ["AI", "समझ गई। त्वचा विशेषज्ञ के लिए आज 5:30 बजे का समय उपलब्ध है। क्या मैं इसे अस्थायी रूप से रोक दूँ?"],
-          ["Patient", "हाँ, Dr Meera के साथ कर दीजिए।"],
-        ]
-      : [
-          ["AI", "Welcome to Saarthi Clinic. How may I help you today?"],
-          ["Patient", "I hurt my knee playing football and need an orthopaedic consultation."],
-          ["AI", "Dr Vikram has a 6 PM slot today. May I place a temporary hold for staff approval?"],
-          ["Patient", "Yes, please reserve it."],
-        ];
-
-  function startDemo() {
-    setPhase("calling");
-    window.setTimeout(() => setPhase("complete"), 1300);
-  }
-
-  return (
-    <>
-      <Header
-        title="Voice desk"
-        subtitle="Test the bilingual receptionist before connecting a real Indian phone line."
-        alerts={2}
-      />
-      <section className="voice-layout">
-        <article className="panel voice-console">
-          <div className="call-hero">
-            <div className={`voice-orb ${phase}`}>
-              {Array.from({ length: 9 }).map((_, index) => <i key={index} />)}
-            </div>
-            <p className="eyebrow">{phase === "idle" ? "BROWSER DEMO READY" : phase === "calling" ? "SIMULATING LIVE CALL" : "INTENT CAPTURED"}</p>
-            <h2>{phase === "idle" ? "Meet Asha, your AI receptionist" : phase === "calling" ? "Listening in Hindi + English" : "Soft booking ready for review"}</h2>
-            <p><T>A safe scripted demo of the same events the Exotel voice adapter will emit.</T></p>
-            <div className="segmented" role="group" aria-label="Demo language">
-              <button className={language === "Hindi" ? "selected" : ""} onClick={() => setLanguage("Hindi")}>हिन्दी</button>
-              <button className={language === "English" ? "selected" : ""} onClick={() => setLanguage("English")}><T>English</T></button>
-            </div>
-            <button className="primary-button large" onClick={phase === "complete" ? onDraft : startDemo}>
-              {phase === "idle" ? "Start browser call demo" : phase === "calling" ? "Analysing conversation…" : "Create booking draft"}
-            </button>
-            <small className="privacy-note"><T>No microphone or recording is used in this scripted MVP demo.</T></small>
-          </div>
-        </article>
-
-        <article className="panel transcript-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow"><T>LIVE TRANSCRIPT</T></p>
-              <h2><T>Code-switch aware</T></h2>
-            </div>
-            <StatusPill tone={phase === "complete" ? "active" : "neutral"}>{phase === "complete" ? "96% confidence" : "Waiting"}</StatusPill>
-          </div>
-          <div className="transcript">
-            {phase === "idle" ? (
-              <div className="transcript-empty">
-                <span>◖</span>
-                <p><T>Start the demo to see bilingual intent capture and calendar tool calls.</T></p>
-              </div>
-            ) : (
-              transcript.map(([speaker, line], index) => (
-                <div className={`utterance ${speaker === "AI" ? "ai" : ""}`} key={line} style={{ animationDelay: `${index * 150}ms` }}>
-                  <span>{speaker === "AI" ? "AS" : "PT"}</span>
-                  <div><strong>{speaker}</strong><p>{line}</p></div>
-                </div>
-              ))
-            )}
-          </div>
-          {phase === "complete" && (
-            <div className="tool-call">
-              <span>✓</span>
-              <div>
-                <strong><T>check_shared_calendar</T></strong>
-                <small><T>Dermatology · today · after 5 PM</T></small>
-              </div>
-              <code>200 OK</code>
-            </div>
-          )}
-        </article>
-      </section>
-
-      <section className="provider-strip">
-        <div><strong><T>MVP</T></strong><span><T>Browser event simulator</T></span></div>
-        <b>→</b>
-        <div><strong><T>India voice</T></strong><span><T>Exotel bidirectional stream</T></span></div>
-        <b>→</b>
-        <div><strong><T>Speech</T></strong><span><T>Deepgram Hindi + English</T></span></div>
-        <b>→</b>
-        <div><strong><T>Reasoning</T></strong><span><T>Tool-restricted AI orchestrator</T></span></div>
-      </section>
-    </>
-  );
-}
-
 function ClinicApp() {
+  const { mode: authMode, switchSandboxRole } = useAuth();
   const {
-    bookings: storeBookings,
-    doctors: storeDoctors,
-    patients: storePatients,
     storageMode,
-    createBooking,
+    loading,
+    loadError,
+    workspace,
+    actor,
+    bookings,
+    doctors,
+    patients,
+    notes,
+    followUps,
+    auditLog,
+    refresh,
+    resetSandboxData,
+    clearSandboxToEmpty,
   } = useClinicStore();
   const { pushToast } = useToast();
-  const [view, setView] = useState<View>("Command centre");
+
+  const [view, setView] = useState<AppView>("Command centre");
   const [consultContext, setConsultContext] = useState<{
     patientId: string | null;
     bookingId: string | null;
   }>({ patientId: null, bookingId: null });
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
-  const pendingCount = useMemo(
+  const metrics = useMemo(
     () =>
-      storeBookings.filter((booking) => booking.state === "REVIEW_REQUESTED")
-        .length,
-    [storeBookings],
+      computeClinicMetrics({
+        bookings,
+        doctors,
+        patients,
+        notes,
+        followUps,
+      }),
+    [bookings, doctors, followUps, notes, patients],
   );
 
-  async function createDemoDraft() {
-    const targetDoctor =
-      storeDoctors.find((d) => d.status !== "ON_LEAVE") ?? storeDoctors[0];
-    if (!targetDoctor) {
-      pushToast("Add a doctor first to create an AI voice booking hold.", "error");
-      return;
-    }
-    const targetPatient = storePatients[0] ?? null;
-    const todayKey = getIstDateKey();
-    const freeSlots = findNextAvailableSlots({
-      doctor: targetDoctor,
-      dateKey: todayKey,
-      fromTime: "16:00",
-      durationMinutes: 20,
-      existingBookings: storeBookings,
-      count: 1,
-    });
-    if (freeSlots.length === 0) {
-      pushToast(`No free afternoon slots left today for ${targetDoctor.displayName}.`, "error");
-      setView("Clinic calendar");
-      return;
-    }
-    const res = await createBooking({
-      patientId: targetPatient?.id ?? null,
-      doctorId: targetDoctor.id,
-      patientName: targetPatient?.fullName ?? "Walk-in Voice Caller",
-      patientPhone: targetPatient?.phoneE164 ?? "+919820104312",
-      doctorName: targetDoctor.displayName,
-      specialty: targetDoctor.specialty,
-      startsAt: freeSlots[0].startsAt,
-      endsAt: freeSlots[0].endsAt,
-      state: "REVIEW_REQUESTED",
-      source: "VOICE_AI",
-      visitType: "AI draft",
-      language: "Hindi",
-      intent: "Itchy rash on forearms for three days (captured from browser voice demo)",
-      confidence: 96,
-    });
-    if (!res.ok) {
-      pushToast(res.error, "error");
-      return;
-    }
-    pushToast(
-      `Created voice-desk hold for ${res.data.patientName} at ${freeSlots[0].label}.`,
-      "success",
-    );
-    setView("Approvals");
-  }
+  const clinicInitials = workspace.clinicName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "SC";
+
+  const activeHeader = VIEW_HEADERS[view];
 
   return (
     <main className="app-shell">
       <aside className="sidebar">
         <Logo />
-        <div className="clinic-switcher">
-          <span><T>SC</T></span>
-          <div><strong><T>Saarthi Clinic</T></strong><small><T>Indore · Main branch</T></small></div>
-          <b>⌄</b>
+
+        <div className="popover-anchor">
+          <button
+            type="button"
+            className="clinic-switcher"
+            style={{ width: "100%", textAlign: "left", cursor: "pointer" }}
+            aria-expanded={switcherOpen}
+            onClick={() => setSwitcherOpen((open) => !open)}
+          >
+            <span>{clinicInitials}</span>
+            <div>
+              <strong>{workspace.clinicName}</strong>
+              <small>
+                {workspace.timezone} · {formatRoleLabel(workspace.role)}
+              </small>
+            </div>
+            <b>⌄</b>
+          </button>
+
+          {switcherOpen && (
+            <div
+              className="popover-menu left-anchor"
+              role="dialog"
+              aria-label="Workspace switcher"
+            >
+              <div className="panel-heading" style={{ marginBottom: 8 }}>
+                <div>
+                  <p className="eyebrow">ACTIVE WORKSPACE</p>
+                  <h2 style={{ fontSize: 15, margin: 0 }}>{workspace.clinicName}</h2>
+                </div>
+                <button
+                  type="button"
+                  className="form-close"
+                  onClick={() => setSwitcherOpen(false)}
+                  aria-label="Close workspace menu"
+                >
+                  ×
+                </button>
+              </div>
+              <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--muted)" }}>
+                Auth: <strong>{authMode === "clerk" ? "Clerk Live" : "Preview Sandbox"}</strong>{" "}
+                · DB: <strong>{storageMode === "supabase" ? "Supabase RLS" : "Browser Sandbox"}</strong>
+              </p>
+
+              {authMode === "sandbox" && switchSandboxRole && (
+                <div style={{ marginBottom: 12 }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                    <span style={{ fontWeight: 700 }}>Test RBAC as role</span>
+                    <select
+                      aria-label="Switch sandbox role"
+                      value={workspace.role}
+                      onChange={(event) => {
+                        const nextRole = event.target.value as StaffRole;
+                        switchSandboxRole(nextRole);
+                        pushToast(`Switched sandbox role to ${formatRoleLabel(nextRole)}.`, "info");
+                      }}
+                      style={{
+                        padding: "7px 10px",
+                        borderRadius: 9,
+                        border: "1px solid var(--line)",
+                        background: "var(--panel)",
+                      }}
+                    >
+                      {ALL_STAFF_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {formatRoleLabel(r)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+
+              {storageMode === "sandbox" && (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{ fontSize: 12, padding: "6px 10px" }}
+                    onClick={() => {
+                      resetSandboxData?.();
+                      setSwitcherOpen(false);
+                      pushToast("Reset Preview Sandbox to sample clinic data.", "info");
+                    }}
+                  >
+                    Reset sample data
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{ fontSize: 12, padding: "6px 10px" }}
+                    onClick={() => {
+                      clearSandboxToEmpty?.();
+                      setSwitcherOpen(false);
+                      pushToast("Cleared Sandbox to empty clinic state.", "info");
+                    }}
+                  >
+                    Test empty clinic
+                  </button>
+                </div>
+              )}
+
+              {canViewAuditLog(actor.role) && (
+                <button
+                  type="button"
+                  className="popover-item"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    setAuditOpen(true);
+                  }}
+                >
+                  <strong style={{ fontSize: 12 }}>View clinic audit log ({auditLog.length})</strong>
+                  <small style={{ color: "var(--muted)" }}>
+                    Inspect recent approvals, clinical signatures & staff changes
+                  </small>
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
         <nav aria-label="Main navigation">
           <p><T>WORKSPACE</T></p>
-          {navigation.map((item) => (
-            <button key={item.label} className={view === item.label ? "active" : ""} onClick={() => setView(item.label)}>
-              <span>{item.icon}</span>{item.label}
-              {item.label === "Approvals" && pendingCount > 0 && <b>{pendingCount}</b>}
+          {NAVIGATION.map((item) => (
+            <button
+              type="button"
+              key={item.label}
+              className={view === item.label ? "active" : ""}
+              onClick={() => setView(item.label)}
+            >
+              <span>{item.icon}</span>
+              {item.label}
+              {item.label === "Approvals" && metrics.pendingApprovalsCount > 0 && (
+                <b>{metrics.pendingApprovalsCount}</b>
+              )}
+              {item.label === "Follow-ups" && metrics.followUpStats.overdue > 0 && (
+                <b>{metrics.followUpStats.overdue}</b>
+              )}
             </button>
           ))}
+          <a
+            href="/policy-assistant.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 11,
+              padding: "10px 12px",
+              marginTop: 6,
+              borderRadius: 11,
+              color: "#a7c3d3",
+              textDecoration: "none",
+              fontSize: 13,
+              fontWeight: 500,
+            }}
+          >
+            <span>§</span>
+            Policy assistant ↗
+          </a>
         </nav>
+
         <div className="system-health">
-          <div><span className="pulse-dot" /><strong><T>Systems healthy</T></strong></div>
-          <small><T>Calendar connected</T><br /><T>Messaging in sandbox</T></small>
+          <div>
+            <span className="pulse-dot" />
+            <strong>
+              {storageMode === "supabase" ? "Live database active" : "Sandbox ready"}
+            </strong>
+          </div>
+          <small>
+            {authMode === "clerk" ? "Clerk auth live" : "Clerk auth ready"}
+            <br />
+            WhatsApp/SMS staged
+          </small>
         </div>
-        <button className="help-button"><span>?</span><div><strong><T>Need help?</T></strong><small><T>Open implementation guide</T></small></div></button>
+
+        <button
+          type="button"
+          className="help-button"
+          onClick={() => setHelpOpen(true)}
+        >
+          <span>?</span>
+          <div>
+            <strong><T>Need help?</T></strong>
+            <small><T>Open implementation guide</T></small>
+          </div>
+        </button>
       </aside>
+
       <section className="main-content">
-        <div className={`backend-ribbon ${storageMode === "supabase" ? "connected" : "setup-needed"}`}>
-          <span />
-          {storageMode === "supabase"
-            ? "Clerk + Supabase connected (Row Level Security active)"
-            : "Preview Sandbox Mode (local browser storage only — connect Clerk + Supabase keys for live clinic persistence)"}
+        <div
+          className={`backend-ribbon sandbox-banner-bar ${storageMode === "supabase" ? "connected" : "setup-needed"}`}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span />
+            {storageMode === "supabase"
+              ? `Clerk + Supabase live · ${workspace.clinicName} (${formatRoleLabel(workspace.role)})`
+              : `Preview Sandbox Mode (${formatRoleLabel(workspace.role)}) · Browser storage only — connect Clerk + Supabase keys for live clinic persistence`}
+          </div>
+          {storageMode === "sandbox" && switchSandboxRole && (
+            <div className="sandbox-banner-actions">
+              {ALL_STAFF_ROLES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className="sandbox-pill-btn"
+                  style={
+                    workspace.role === r
+                      ? { background: "var(--nav)", color: "#fff", borderColor: "var(--nav)" }
+                      : undefined
+                  }
+                  onClick={() => {
+                    switchSandboxRole(r);
+                    pushToast(`Active sandbox role: ${formatRoleLabel(r)}`, "info");
+                  }}
+                >
+                  {formatRoleLabel(r)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {view === "Command centre" && <CommandCentre bookings={initialBookings} doctors={initialDoctors} onNavigate={setView} />}
-        {view === "Voice desk" && <VoiceDesk onDraft={createDemoDraft} />}
-        {view === "Approvals" && (
-          <ErrorBoundary fallbackTitle="Booking approvals error">
-            <Header
-              title="Booking approvals"
-              subtitle="Every hold requires a staff decision and clash check before reaching the shared calendar."
-              alerts={pendingCount}
-            />
-            <ApprovalsView onOpenCalendar={() => setView("Clinic calendar")} />
-          </ErrorBoundary>
+
+        <TopHeader
+          title={activeHeader.title}
+          subtitle={activeHeader.subtitle}
+          alerts={metrics.alerts}
+          onSelectAlert={(targetView) => setView(targetView)}
+        />
+
+        {loadError && (
+          <div className="panel error-boundary-card" role="alert" style={{ marginBottom: 18 }}>
+            <p className="eyebrow">CONNECTION ERROR</p>
+            <h2>Could not load clinic records</h2>
+            <p>{loadError}</p>
+            <button type="button" className="primary-button" onClick={() => void refresh()}>
+              Retry connection
+            </button>
+          </div>
         )}
-        {view === "Clinic calendar" && (
-          <ErrorBoundary fallbackTitle="Clinic calendar error">
-            <Header
-              title="Shared clinic calendar"
-              subtitle="One operating calendar, with doctor-specific lanes and conflict protection."
-              alerts={pendingCount}
-            />
-            <ClinicCalendarView
-              onStartConsultation={(booking) => {
-                setConsultContext({
-                  patientId: booking.patientId,
-                  bookingId: booking.id,
-                });
-                setView("Consultations");
-              }}
-            />
-          </ErrorBoundary>
-        )}
-        {view === "Consultations" && (
-          <ErrorBoundary fallbackTitle="Consultations error">
-            <Header
-              title="Consultation review"
-              subtitle="Doctor-controlled visit summary, editable prescriptions, EHR lock, and auto follow-up scheduling."
-              alerts={pendingCount}
-            />
-            <ConsultationsView
-              key={`${consultContext.patientId ?? "default"}-${consultContext.bookingId ?? "none"}`}
-              initialPatientId={consultContext.patientId}
-              initialBookingId={consultContext.bookingId}
-              onClearContext={() =>
-                setConsultContext({ patientId: null, bookingId: null })
-              }
-            />
-          </ErrorBoundary>
-        )}
-        {view === "Patients" && (
-          <ErrorBoundary fallbackTitle="Patients error">
-            <Header
-              title="Patient records"
-              subtitle="Clinic-owned patient directory with longitudinal visits, notes, prescriptions, and follow-ups."
-              alerts={pendingCount}
-            />
-            <PatientsView
-              onStartConsultationForPatient={(patientId) => {
-                setConsultContext({ patientId, bookingId: null });
-                setView("Consultations");
-              }}
-            />
-          </ErrorBoundary>
-        )}
-        {view === "Follow-ups" && (
-          <ErrorBoundary fallbackTitle="Follow-ups error">
-            <Header
-              title="Follow-up engine"
-              subtitle="Turn approved care plans into trackable, consent-aware patient outreach."
-              alerts={pendingCount}
-            />
-            <FollowUpsView />
-          </ErrorBoundary>
-        )}
-        {view === "Doctors" && (
-          <ErrorBoundary fallbackTitle="Doctors error">
-            <Header
-              title="Doctor management"
-              subtitle="Manage doctors, shifts, leave status, and administrator-only staff invitations."
-              alerts={pendingCount}
-            />
-            <DoctorsView onOpenCalendar={() => setView("Clinic calendar")} />
+
+        {loading ? (
+          <div className="panel empty-state tall" role="status">
+            Loading clinic workspace…
+          </div>
+        ) : (
+          <ErrorBoundary key={view} fallbackTitle={`${activeHeader.title} encountered an error`}>
+            {view === "Command centre" && (
+              <CommandCentreView
+                onNavigate={setView}
+                onStartConsultation={(booking) => {
+                  setConsultContext({
+                    patientId: booking.patientId,
+                    bookingId: booking.id,
+                  });
+                  setView("Consultations");
+                }}
+              />
+            )}
+            {view === "Approvals" && (
+              <ApprovalsView onOpenCalendar={() => setView("Clinic calendar")} />
+            )}
+            {view === "Clinic calendar" && (
+              <ClinicCalendarView
+                onStartConsultation={(booking) => {
+                  setConsultContext({
+                    patientId: booking.patientId,
+                    bookingId: booking.id,
+                  });
+                  setView("Consultations");
+                }}
+              />
+            )}
+            {view === "Consultations" && (
+              <ConsultationsView
+                key={`${consultContext.patientId ?? "default"}-${consultContext.bookingId ?? "none"}`}
+                initialPatientId={consultContext.patientId}
+                initialBookingId={consultContext.bookingId}
+                onClearContext={() =>
+                  setConsultContext({ patientId: null, bookingId: null })
+                }
+              />
+            )}
+            {view === "Patients" && (
+              <PatientsView
+                onStartConsultationForPatient={(patientId) => {
+                  setConsultContext({ patientId, bookingId: null });
+                  setView("Consultations");
+                }}
+              />
+            )}
+            {view === "Follow-ups" && <FollowUpsView />}
+            {view === "Doctors" && (
+              <DoctorsView onOpenCalendar={() => setView("Clinic calendar")} />
+            )}
+            {view === "Voice desk" && (
+              <VoiceDeskView onDraftCreated={() => setView("Approvals")} />
+            )}
           </ErrorBoundary>
         )}
       </section>
+
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {navigation.slice(0, 5).map((item) => <button key={item.label} className={view === item.label ? "active" : ""} onClick={() => setView(item.label)}><span>{item.icon}</span><small>{item.label.split(" ")[0]}</small></button>)}
+        {(
+          [
+            { label: "Command centre" as AppView, short: "Home", icon: "⌂" },
+            { label: "Approvals" as AppView, short: "Approve", icon: "✓" },
+            { label: "Clinic calendar" as AppView, short: "Calendar", icon: "▦" },
+            { label: "Follow-ups" as AppView, short: "Follow", icon: "↻" },
+          ]
+        ).map((item) => (
+          <button
+            type="button"
+            key={item.label}
+            className={view === item.label ? "active" : ""}
+            onClick={() => setView(item.label)}
+          >
+            <span>{item.icon}</span>
+            <small>{item.short}</small>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={mobileMoreOpen ? "active" : ""}
+          onClick={() => setMobileMoreOpen(true)}
+        >
+          <span>⋯</span>
+          <small>More</small>
+        </button>
       </nav>
+
+      <Modal
+        open={mobileMoreOpen}
+        onClose={() => setMobileMoreOpen(false)}
+        eyebrow="NAVIGATION"
+        title="All clinic workspaces"
+      >
+        <div className="timeline-list">
+          {NAVIGATION.map((item) => (
+            <button
+              type="button"
+              key={item.label}
+              className="popover-item"
+              onClick={() => {
+                setView(item.label);
+                setMobileMoreOpen(false);
+              }}
+            >
+              <strong>
+                {item.icon} {item.label}
+              </strong>
+            </button>
+          ))}
+          <a
+            href="/policy-assistant.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="popover-item"
+            style={{ textDecoration: "none", color: "inherit" }}
+          >
+            <strong>§ Policy & Compliance Assistant ↗</strong>
+            <small style={{ color: "var(--muted)" }}>Open offline handbook Q&A</small>
+          </a>
+        </div>
+      </Modal>
+
+      <Modal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        eyebrow="IMPLEMENTATION & SETUP GUIDE"
+        title="Saarthi ClinicOS — Clerk + Supabase Readiness"
+        wide
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, fontSize: 13 }}>
+          <div className="timeline-card">
+            <strong>1. Link Clerk Authentication</strong>
+            <p>
+              Create a Clerk application, enable Email/Password, Google OAuth, and Phone OTP,
+              then activate the <strong>Supabase integration</strong> in Clerk Dashboard and copy your
+              Clerk Domain.
+            </p>
+          </div>
+          <div className="timeline-card">
+            <strong>2. Link Supabase Database & Hardened RLS</strong>
+            <p>
+              In Supabase Dashboard → Authentication → Third-Party Auth, add Clerk with your Clerk Domain.
+              Then apply <code>supabase/migrations/202612260001_saarthi_clerk_hardened.sql</code> in SQL Editor.
+            </p>
+          </div>
+          <div className="timeline-card">
+            <strong>3. Add 4 Environment Variables in Vercel</strong>
+            <p>
+              <code>NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code>, <code>CLERK_SECRET_KEY</code>,{" "}
+              <code>NEXT_PUBLIC_SUPABASE_URL</code>, and{" "}
+              <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>.
+            </p>
+          </div>
+          <div className="timeline-card">
+            <strong>Role-Based Access Control (RBAC)</strong>
+            <p>
+              <strong>Doctor:</strong> can sign & lock clinical notes.{" "}
+              <strong>Administrator:</strong> can invite/revoke staff, edit automation rules, and view audit logs.{" "}
+              <strong>Receptionist:</strong> can manage bookings, approvals, calendar, and doctor shifts.{" "}
+              <strong>Follow-up staff:</strong> manages follow-up tasks and patient outreach.
+            </p>
+          </div>
+          <div className="detail-actions">
+            {canViewAuditLog(actor.role) && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setHelpOpen(false);
+                  setAuditOpen(true);
+                }}
+              >
+                Open Audit Log ({auditLog.length})
+              </button>
+            )}
+            <a
+              href="/policy-assistant.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="secondary-button"
+              style={{ textDecoration: "none" }}
+            >
+              Open Policy Assistant ↗
+            </a>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => setHelpOpen(false)}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={auditOpen}
+        onClose={() => setAuditOpen(false)}
+        eyebrow="IMMUTABLE AUDIT TRAIL"
+        title="Clinic audit log"
+        wide
+      >
+        {auditLog.length === 0 ? (
+          <div className="empty-state">No audit events recorded yet.</div>
+        ) : (
+          <div className="timeline-list">
+            {auditLog.slice(0, 30).map((entry) => (
+              <div className="timeline-card" key={entry.id}>
+                <div className="timeline-card-head">
+                  <strong>{entry.action}</strong>
+                  <small style={{ color: "var(--muted)" }}>
+                    {formatIstShortDate(entry.occurredAt)} · {formatIstTime(entry.occurredAt)}
+                  </small>
+                </div>
+                <p>
+                  Actor: <strong>{entry.actorName}</strong> · Target:{" "}
+                  <code>{entry.entityType}</code> ({entry.entityId})
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </main>
   );
 }

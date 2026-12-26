@@ -491,7 +491,7 @@ export function ConsultationsView({
                 <button
                   type="button"
                   className="remove-button"
-                  aria-label={`Remove medicine ${idx + 1}`}
+                  aria-label={`Remove prescription row ${idx + 1}`}
                   onClick={() =>
                     setPrescription((cur) =>
                       cur.length > 1

@@ -3634,3 +3634,90 @@ body {
     right: 12px;
   }
 }
+
+
+/* === UI polish: bordered form controls, crisp follow-up grid, mobile alerts === */
+
+.modal-card label,
+.booking-modal-form label,
+.reschedule-box label,
+.panel .patient-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.modal-card input:not([type="checkbox"]),
+.modal-card select,
+.modal-card textarea,
+.booking-modal-form input:not([type="checkbox"]),
+.booking-modal-form select,
+.booking-modal-form textarea,
+.reschedule-box input,
+.reschedule-box select,
+.panel .patient-form-grid input:not([type="checkbox"]),
+.panel .patient-form-grid select,
+.panel .patient-form-grid textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5df;
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.modal-card input:not([type="checkbox"]):focus,
+.modal-card select:focus,
+.modal-card textarea:focus,
+.panel .patient-form-grid input:not([type="checkbox"]):focus,
+.panel .patient-form-grid select:focus {
+  border-color: var(--teal);
+}
+
+.followup-table .table-head,
+.followup-table .table-row {
+  grid-template-columns:
+    minmax(125px, 1fr)
+    minmax(190px, 1.45fr)
+    minmax(115px, 0.9fr)
+    minmax(76px, 0.6fr)
+    minmax(94px, 0.7fr)
+    minmax(220px, 1.35fr);
+  min-width: 820px;
+}
+
+.followup-table .table-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.calendar-event.interactive {
+  padding: 5px 8px;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.calendar-event.interactive strong,
+.calendar-event.interactive small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .icon-button {
+    display: inline-flex !important;
+  }
+}

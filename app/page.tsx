@@ -2,7 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AuthGate, useAuth } from "@/src/components/AuthGate";
+import { ErrorBoundary, ToastProvider } from "@/src/components/ui/Primitives";
+import { ApprovalsView } from "@/src/components/views/ApprovalsView";
+import { ClinicCalendarView } from "@/src/components/views/ClinicCalendarView";
+import { formatIstDayHeader } from "@/src/lib/domain/ist-time";
 import { supabase } from "@/src/lib/supabase";
+import {
+  ClinicStoreProvider,
+  useClinicStore,
+} from "@/src/lib/store/ClinicStoreProvider";
 import { LanguageProvider, LanguageToggle, T, useLanguage } from "@/src/lib/i18n";
 
 type View =
@@ -204,7 +212,7 @@ function Header({
   return (
     <header className="topbar">
       <div>
-        <p className="eyebrow"><T>THURSDAY, 24 JULY</T></p>
+        <p className="eyebrow">{formatIstDayHeader()}</p>
         <h1>{t(title)}</h1>
         <p className="page-subtitle">{t(subtitle)}</p>
       </div>
@@ -471,101 +479,6 @@ function VoiceDesk({ onDraft }: { onDraft: () => void }) {
         <b>→</b>
         <div><strong><T>Reasoning</T></strong><span><T>Tool-restricted AI orchestrator</T></span></div>
       </section>
-    </>
-  );
-}
-
-function Approvals({
-  bookings,
-  setBookingState,
-}: {
-  bookings: Booking[];
-  setBookingState: (id: string, state: BookingState) => void;
-}) {
-  const [filter, setFilter] = useState<BookingState | "All">("Needs review");
-  const shown = bookings.filter((booking) => filter === "All" || booking.state === filter);
-  return (
-    <>
-      <Header title="Booking approvals" subtitle="Every AI-created hold requires a staff decision before reaching the shared calendar." alerts={bookings.filter((b) => b.state === "Needs review").length} />
-      <div className="filter-row">
-        {(["Needs review", "Approved", "Rejected", "All"] as const).map((state) => (
-          <button key={state} className={filter === state ? "active" : ""} onClick={() => setFilter(state)}>
-            {state}
-            <span>{state === "All" ? bookings.length : bookings.filter((b) => b.state === state).length}</span>
-          </button>
-        ))}
-      </div>
-      <section className="approval-list">
-        {shown.map((booking) => (
-          <article className="panel booking-card" key={booking.id}>
-            <div className="booking-main">
-              <span className="patient-avatar">{booking.patient.split(" ").map((part) => part[0]).join("")}</span>
-              <div className="booking-details">
-                <div>
-                  <h2>{booking.patient}</h2>
-                  <StatusPill tone={booking.state === "Approved" ? "active" : booking.state === "Rejected" ? "danger" : "warning"}>{booking.state}</StatusPill>
-                </div>
-                <p>{booking.phone} · {booking.language} · AI confidence {booking.confidence}%</p>
-                <blockquote>“{booking.intent}”</blockquote>
-              </div>
-            </div>
-            <div className="booking-slot">
-              <p className="eyebrow"><T>PROPOSED SLOT</T></p>
-              <strong>{booking.time}</strong>
-              <span>{booking.doctor}</span>
-              <small>{booking.specialty} · Shared clinic calendar</small>
-            </div>
-            <div className="booking-actions">
-              {booking.state === "Needs review" ? (
-                <>
-                  <button className="secondary-button danger-text" onClick={() => setBookingState(booking.id, "Rejected")}><T>Reject</T></button>
-                  <button className="primary-button" onClick={() => setBookingState(booking.id, "Approved")}><T>Approve & notify</T></button>
-                </>
-              ) : (
-                <button className="secondary-button" onClick={() => setBookingState(booking.id, "Needs review")}><T>Return to review</T></button>
-              )}
-            </div>
-          </article>
-        ))}
-        {shown.length === 0 && <div className="panel empty-state tall"><T>No bookings in this state.</T></div>}
-      </section>
-    </>
-  );
-}
-
-function ClinicCalendar({ doctors }: { doctors: Doctor[] }) {
-  const [day, setDay] = useState("Today");
-  return (
-    <>
-      <Header title="Shared clinic calendar" subtitle="One operating calendar, with doctor-specific lanes and conflict protection." alerts={2} />
-      <article className="panel calendar-panel">
-        <div className="calendar-toolbar">
-          <div className="segmented compact">
-            {["Today", "Tomorrow", "Week"].map((item) => <button key={item} className={day === item ? "selected" : ""} onClick={() => setDay(item)}>{item}</button>)}
-          </div>
-          <div className="calendar-legend"><span><i className="derm" /> Dermatology</span><span><i className="ortho" /> Orthopaedics</span><span><i className="hold" /> AI soft hold</span></div>
-          <button className="primary-button">+ New appointment</button>
-        </div>
-        <div className="calendar-grid">
-          <div className="time-column">
-            <span />
-            {["09:00", "10:00", "11:00", "12:00", "13:00", "16:00", "17:00", "18:00"].map((time) => <time key={time}>{time}</time>)}
-          </div>
-          {doctors.slice(0, 5).map((doctor, doctorIndex) => (
-            <div className="doctor-lane" key={doctor.id}>
-              <div className="lane-head"><Avatar doctor={doctor} /><span><strong>{doctor.name.replace("Dr ", "")}</strong><small>{doctor.specialty}</small></span></div>
-              <div className="lane-slots">
-                {doctor.status === "On leave" && <div className="leave-block"><T>ON LEAVE</T></div>}
-                {schedule.filter((_, index) => index % 5 === doctorIndex).map((item, index) => (
-                  <div className={`calendar-event ${doctor.specialty === "Dermatology" ? "derm" : "ortho"} ${item.status === "Soft hold" ? "soft" : ""}`} style={{ top: `${14 + index * 42}%` }} key={item.patient}>
-                    <strong>{item.patient}</strong><small>{item.time} · {item.type}</small>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </article>
     </>
   );
 }
@@ -1004,11 +917,15 @@ function StaffInvitations() {
 }
 
 function ClinicApp() {
+  const { bookings: storeBookings, storageMode } = useClinicStore();
   const [view, setView] = useState<View>("Command centre");
   const [bookings, setBookings] = useState(initialBookings);
   const [doctors, setDoctors] = useState(initialDoctors);
   const [clinicId, setClinicId] = useState<string | null>(null);
-  const pendingCount = useMemo(() => bookings.filter((booking) => booking.state === "Needs review").length, [bookings]);
+  const pendingCount = useMemo(
+    () => storeBookings.filter((booking) => booking.state === "REVIEW_REQUESTED").length,
+    [storeBookings],
+  );
   const [backendState, setBackendState] = useState<"connecting" | "connected" | "setup-needed">("connecting");
   const { user } = useAuth();
 
@@ -1066,20 +983,6 @@ function ClinicApp() {
       active = false;
     };
   }, [user.id]);
-
-  function setBookingState(id: string, state: BookingState) {
-    setBookings((current) => current.map((booking) => booking.id === id ? { ...booking, state } : booking));
-    if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(id)) {
-      void supabase
-        .from("bookings")
-        .update({
-          state: state === "Approved" ? "APPROVED" : state === "Rejected" ? "REJECTED" : "REVIEW_REQUESTED",
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq("id", id);
-    }
-  }
 
   async function addDoctor(doctor: Omit<Doctor, "id">) {
     if (!clinicId) {
@@ -1148,18 +1051,38 @@ function ClinicApp() {
         <button className="help-button"><span>?</span><div><strong><T>Need help?</T></strong><small><T>Open implementation guide</T></small></div></button>
       </aside>
       <section className="main-content">
-        <div className={`backend-ribbon ${backendState}`}>
+        <div className={`backend-ribbon ${storageMode === "supabase" ? "connected" : "setup-needed"}`}>
           <span />
-          {backendState === "connecting"
-            ? "Connecting secure clinic data…"
+          {storageMode === "supabase"
+            ? "Clerk + Supabase connected (Row Level Security active)"
             : backendState === "connected"
               ? "Supabase clinic data connected"
-              : "Authentication is live · Apply the supplied Supabase migration to activate clinical records"}
+              : "Preview Sandbox Mode (local browser storage only — connect Clerk + Supabase keys for live clinic persistence)"}
         </div>
         {view === "Command centre" && <CommandCentre bookings={bookings} doctors={doctors} onNavigate={setView} />}
         {view === "Voice desk" && <VoiceDesk onDraft={createDemoDraft} />}
-        {view === "Approvals" && <Approvals bookings={bookings} setBookingState={setBookingState} />}
-        {view === "Clinic calendar" && <ClinicCalendar doctors={doctors} />}
+        {view === "Approvals" && (
+          <ErrorBoundary fallbackTitle="Booking approvals error">
+            <Header
+              title="Booking approvals"
+              subtitle="Every hold requires a staff decision and clash check before reaching the shared calendar."
+              alerts={pendingCount}
+            />
+            <ApprovalsView onOpenCalendar={() => setView("Clinic calendar")} />
+          </ErrorBoundary>
+        )}
+        {view === "Clinic calendar" && (
+          <ErrorBoundary fallbackTitle="Clinic calendar error">
+            <Header
+              title="Shared clinic calendar"
+              subtitle="One operating calendar, with doctor-specific lanes and conflict protection."
+              alerts={pendingCount}
+            />
+            <ClinicCalendarView
+              onStartConsultation={() => setView("Consultations")}
+            />
+          </ErrorBoundary>
+        )}
         {view === "Consultations" && <Consultations />}
         {view === "Patients" && <Patients />}
         {view === "Follow-ups" && <FollowUps />}
@@ -1176,7 +1099,11 @@ export default function Home() {
   return (
     <LanguageProvider>
       <AuthGate>
-        <ClinicApp />
+        <ToastProvider>
+          <ClinicStoreProvider>
+            <ClinicApp />
+          </ClinicStoreProvider>
+        </ToastProvider>
       </AuthGate>
     </LanguageProvider>
   );

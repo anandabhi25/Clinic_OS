@@ -198,9 +198,9 @@ function Header({
 }) {
   const { user, signOut } = useAuth();
   const { t } = useLanguage();
-  const displayName = String(user.user_metadata?.full_name ?? user.email?.split("@")[0] ?? "Beta user");
+  const displayName = user.fullName || user.email.split("@")[0] || "Clinic staff";
   const initials = displayName.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-  const role = String(user.user_metadata?.requested_role ?? "CLINIC STAFF").replaceAll("_", " ").toLowerCase();
+  const role = user.requestedRole.replaceAll("_", " ").toLowerCase();
   return (
     <header className="topbar">
       <div>

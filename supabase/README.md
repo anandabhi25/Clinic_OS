@@ -1,49 +1,42 @@
-# Supabase beta setup
+# Clerk + Supabase Backend Setup
 
-The application is already connected to:
+Saarthi ClinicOS uses **Clerk** for authentication (Email/Password, Password Reset, Google OAuth, and Mobile OTP) paired with **Supabase PostgreSQL + Row Level Security (RLS)** via Supabase's native **Clerk Third-Party Auth** integration.
 
-`https://lonrewrntcyuvnmyhunn.supabase.co`
+No shared JWT secrets or custom password flows are required.
 
-## Required one-time database action
+## 1. Configure Clerk
 
-1. Open the Supabase project.
-2. Open **SQL Editor**.
-3. Create a new query.
-4. Paste and run `migrations/202607240001_saarthi_beta.sql`.
-5. Open **Database → Security Advisor** and review the result.
+1. Create a Clerk application at [dashboard.clerk.com](https://dashboard.clerk.com).
+2. Enable the sign-in methods you want (Email + Password, Google OAuth, and optionally Phone OTP).
+3. In **Clerk Dashboard -> Integrations -> Supabase**, click **Activate with Supabase** and copy your **Clerk Domain** (for example `your-instance.clerk.accounts.dev`).
+4. Copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from **API Keys**.
 
-The migration creates clinic workspaces, staff profiles, memberships, doctors,
-patients, bookings, approved consultation notes, follow-up tasks and audit
-events. Row Level Security is enabled on every exposed table.
+## 2. Configure Supabase
 
-## Authentication provider status
+1. Create a new Supabase project at [supabase.com](https://supabase.com).
+2. Open **Authentication -> Sign In / Providers -> Third-Party Auth**, click **Add provider -> Clerk**, and paste your **Clerk Domain**.
+3. Open **SQL Editor**, paste and run:
+   - `supabase/migrations/202612260001_saarthi_clerk_hardened.sql`
+   *(Note: `202607240001_saarthi_beta.sql` is kept only for historical reference from the pre-Clerk prototype — do not apply it on a fresh Clerk-backed project.)*
+4. Open **Database -> Security Advisor** and confirm every table in `public` reports **Row Level Security enabled** with zero anonymous access.
+5. Copy `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or anon key) from **Project Settings -> API**.
 
-Verified against the project on 24 July 2026:
+## 3. Set Environment Variables (Local & Vercel)
 
-- Email/password: enabled
-- Open sign-up: enabled
-- Email confirmation: enabled
-- Google OAuth: not yet enabled
-- Phone Auth: not yet enabled
+Add these four variables to `.env.local` (for local development) and **Vercel -> Project Settings -> Environment Variables** (for Preview & Production):
 
-### Google
+```env
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
+CLERK_SECRET_KEY=sk_...
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
 
-In **Authentication → Providers → Google**, add a Google OAuth client ID and
-secret. Add the localhost and public beta callback URLs shown by Supabase to the
-Google OAuth client.
+## Security Guarantees Enforced in SQL
 
-### Mobile OTP
-
-Supabase requires an SMS provider. The application includes the phone-number and
-OTP screens, but keeps submission disabled until a provider is configured.
-For an Indian beta, validate DLT requirements and compare Textlocal, Twilio,
-Vonage or an approved Send SMS Hook provider before enabling live delivery.
-
-## Security rules
-
-- Never put a Supabase secret/service-role key in browser code.
-- Keep the publishable key paired with RLS.
-- Use synthetic test patients until the migration and Security Advisor review
-  are complete.
-- Real patient data requires clinic-approved consent, retention, backup and
-  incident-response procedures.
+- **Strict tenant isolation:** every table is scoped by `clinic_id` via `is_clinic_member(clinic_id)`.
+- **No role escalation:** `clinic_memberships` and `staff_invitations` writes require `is_clinic_admin(clinic_id)`. Receptionists cannot promote themselves to Administrator.
+- **Doctor-only clinical signatures:** `consultation_notes` transitions to `APPROVED_LOCKED` require `is_clinic_doctor(clinic_id)` + `content_hash` + `approved_at`. Locked notes are immutable.
+- **Draft-to-signed transition:** `notes_draft_update` includes an explicit `WITH CHECK` clause allowing authors with the `DOCTOR` role to sign saved drafts.
+- **Clash-checked bookings:** `create_booking_checked(...)` uses a transaction advisory lock to reject `ON_LEAVE` doctors and overlapping slots.
+- **Zero anonymous exposure:** `revoke all on all tables in schema public from anon`.

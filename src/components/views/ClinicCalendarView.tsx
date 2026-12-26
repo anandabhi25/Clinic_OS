@@ -29,10 +29,9 @@ import {
   type NewBookingPrefill,
 } from "@/src/components/views/NewBookingModal";
 
-const HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"];
-const START_MINUTE = 9 * 60;
-const HOUR_HEIGHT_PX = 96; // 1.6px/min -> 20-min slot = 32px, aligns exactly with 11 hourly rows
-const LANE_TOTAL_HEIGHT_PX = HOURS.length * HOUR_HEIGHT_PX;
+const DEFAULT_START_HOUR = 8;
+const DEFAULT_END_HOUR = 19;
+const HOUR_HEIGHT_PX = 96; // 1.6px/min -> aligns accurately with hourly grid rows
 
 export function ClinicCalendarView({
   onStartConsultation,
@@ -94,6 +93,27 @@ export function ClinicCalendarView({
       ),
     [activeDateKey, nonRejectedBookings],
   );
+
+  // Dynamically expand start/end hour if early-morning or late-evening visits exist
+  const { hours, startMinute, laneTotalHeightPx } = useMemo(() => {
+    let minHour = DEFAULT_START_HOUR;
+    let maxHour = DEFAULT_END_HOUR;
+    for (const b of dayBookings) {
+      const startH = Math.floor(getIstMinutesSinceMidnight(b.startsAt) / 60);
+      const endH = Math.ceil(getIstMinutesSinceMidnight(b.endsAt) / 60);
+      if (startH < minHour) minHour = Math.max(0, startH);
+      if (endH > maxHour) maxHour = Math.min(23, endH);
+    }
+    const list: string[] = [];
+    for (let h = minHour; h <= maxHour; h += 1) {
+      list.push(`${String(h).padStart(2, "0")}:00`);
+    }
+    return {
+      hours: list,
+      startMinute: minHour * 60,
+      laneTotalHeightPx: list.length * HOUR_HEIGHT_PX,
+    };
+  }, [dayBookings]);
 
   const activeBooking = useMemo(
     () => bookings.find((b) => b.id === activeBookingId) ?? null,
@@ -314,11 +334,11 @@ export function ClinicCalendarView({
             <div
               className="time-column"
               style={{
-                gridTemplateRows: `56px repeat(${HOURS.length}, ${HOUR_HEIGHT_PX}px)`,
+                gridTemplateRows: `56px repeat(${hours.length}, ${HOUR_HEIGHT_PX}px)`,
               }}
             >
               <span />
-              {HOURS.map((time) => (
+              {hours.map((time) => (
                 <time key={time}>{time}</time>
               ))}
             </div>
@@ -340,7 +360,7 @@ export function ClinicCalendarView({
                 );
                 const rawTop = Math.max(
                   2,
-                  ((mins - START_MINUTE) / 60) * HOUR_HEIGHT_PX,
+                  ((mins - startMinute) / 60) * HOUR_HEIGHT_PX,
                 );
                 const prev = acc[acc.length - 1];
                 const topPx = prev
@@ -349,7 +369,7 @@ export function ClinicCalendarView({
                 const heightPx = Math.max(44, (duration / 60) * HOUR_HEIGHT_PX - 4);
                 acc.push({
                   item,
-                  topPx: Math.min(LANE_TOTAL_HEIGHT_PX - heightPx - 2, topPx),
+                  topPx: Math.min(laneTotalHeightPx - heightPx - 2, topPx),
                   heightPx,
                 });
                 return acc;
@@ -360,7 +380,7 @@ export function ClinicCalendarView({
                   className="doctor-lane"
                   key={doctor.id}
                   style={{
-                    gridTemplateRows: `56px ${LANE_TOTAL_HEIGHT_PX}px`,
+                    gridTemplateRows: `56px ${laneTotalHeightPx}px`,
                   }}
                 >
                   <div className="lane-head">
@@ -376,7 +396,7 @@ export function ClinicCalendarView({
                   <div
                     className="lane-slots tall-lane"
                     style={{
-                      height: `${LANE_TOTAL_HEIGHT_PX}px`,
+                      height: `${laneTotalHeightPx}px`,
                       background: `repeating-linear-gradient(to bottom, #fff 0, #fff ${HOUR_HEIGHT_PX - 1}px, #edf0f2 ${HOUR_HEIGHT_PX}px)`,
                     }}
                   >

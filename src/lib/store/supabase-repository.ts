@@ -961,6 +961,14 @@ export function createSupabaseRepository(
     },
 
     async createFollowUp(input: CreateFollowUpInput, actor: ActorContext) {
+      const cleanedReason = input.reason.trim();
+      if (cleanedReason.length < 3) {
+        return {
+          ok: false,
+          code: "INVALID_REASON",
+          error: "Enter a clear follow-up care reason (at least 3 characters).",
+        };
+      }
       const wsRes = await ensureWorkspace();
       if (!wsRes.ok) return wsRes;
       const { data, error } = await client
@@ -973,7 +981,7 @@ export function createSupabaseRepository(
           patient_name_snapshot: input.patientName.trim(),
           patient_phone_snapshot: input.patientPhone,
           doctor_name_snapshot: input.doctorName,
-          reason: input.reason.trim(),
+          reason: cleanedReason,
           due_at: input.dueAt,
           state: "SCHEDULED",
           priority: input.priority,

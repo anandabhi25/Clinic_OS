@@ -187,6 +187,28 @@ const dictionary: Record<string, string> = {
   "Receptionist": "रिसेप्शनिस्ट",
   "Doctor": "डॉक्टर",
   "Follow-up staff": "फ़ॉलो-अप स्टाफ़",
+
+  // Added v2 headings, subtitles & controls
+  "A live view of appointments, approvals, doctors, and clinical follow-ups.":
+    "अपॉइंटमेंट, स्वीकृतियों, डॉक्टरों और क्लिनिकल फ़ॉलो-अप का लाइव दृश्य।",
+  "Every hold requires staff approval and clash protection before confirming.":
+    "पुष्टि से पहले हर होल्ड के लिए स्टाफ़ स्वीकृति और टकराव जाँच आवश्यक है।",
+  "One operating calendar with doctor lanes, Today/Tomorrow/Week views, and clash checks.":
+    "डॉक्टर लेन, आज/कल/सप्ताह दृश्य और टकराव जाँच के साथ एक संचालन कैलेंडर।",
+  "Editable visit summaries, dynamic prescriptions, doctor sign-off, and auto follow-ups.":
+    "संपादन योग्य सारांश, प्रिस्क्रिप्शन, डॉक्टर हस्ताक्षर और स्वतः फ़ॉलो-अप।",
+  "Clinic-owned directory with longitudinal visits, signed notes, and follow-ups.":
+    "विज़िट इतिहास, हस्ताक्षरित नोट्स और फ़ॉलो-अप के साथ क्लिनिक मरीज़ निर्देशिका।",
+  "Trackable care tasks, outreach logging, and clinic automation rules.":
+    "ट्रैक करने योग्य देखभाल कार्य, संपर्क लॉग और स्वचालन नियम।",
+  "Manage doctors, shifts, leave status, and administrator-only staff invitations.":
+    "डॉक्टर, शिफ़्ट, अवकाश स्थिति और प्रशासक-केवल स्टाफ़ आमंत्रण प्रबंधित करें।",
+  "Scripted bilingual receptionist simulator wired into the live booking approval queue.":
+    "लाइव बुकिंग स्वीकृति सूची से जुड़ा द्विभाषी रिसेप्शनिस्ट सिम्युलेटर।",
+  "Pending approvals": "लंबित स्वीकृतियाँ",
+  "Active doctors": "सक्रिय डॉक्टर",
+  "Follow-ups due": "देय फ़ॉलो-अप",
+  "Policy assistant": "नीति सहायक",
 };
 
 export function translate(text: string): string {

@@ -152,32 +152,49 @@ export function VoiceDeskView({
               <button
                 type="button"
                 className={language === "Hindi" ? "selected" : ""}
-                onClick={() => setLanguage("Hindi")}
+                onClick={() => {
+                  setLanguage("Hindi");
+                  setPhase("idle");
+                }}
               >
                 हिन्दी
               </button>
               <button
                 type="button"
                 className={language === "English" ? "selected" : ""}
-                onClick={() => setLanguage("English")}
+                onClick={() => {
+                  setLanguage("English");
+                  setPhase("idle");
+                }}
               >
                 <T>English</T>
               </button>
             </div>
-            <button
-              type="button"
-              className="primary-button large"
-              disabled={phase === "calling" || creating}
-              onClick={phase === "complete" ? handleCreateHold : startDemo}
-            >
-              {creating
-                ? "Creating booking hold…"
-                : phase === "idle"
-                  ? "Start browser call demo"
-                  : phase === "calling"
-                    ? "Analysing conversation…"
-                    : "Create real booking hold →"}
-            </button>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="primary-button large"
+                disabled={phase === "calling" || creating}
+                onClick={phase === "complete" ? handleCreateHold : startDemo}
+              >
+                {creating
+                  ? "Creating booking hold…"
+                  : phase === "idle"
+                    ? "Start browser call demo"
+                    : phase === "calling"
+                      ? "Analysing conversation…"
+                      : "Create real booking hold →"}
+              </button>
+              {phase === "complete" && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={startDemo}
+                >
+                  Replay demo
+                </button>
+              )}
+            </div>
             <small className="privacy-note">
               <T>No microphone or recording is used in this scripted MVP demo.</T>
             </small>

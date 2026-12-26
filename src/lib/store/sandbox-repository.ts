@@ -1216,6 +1216,14 @@ export function createSandboxRepository(options?: {
     },
 
     async createFollowUp(input: CreateFollowUpInput, actor: ActorContext) {
+      const cleanedReason = input.reason.trim();
+      if (cleanedReason.length < 3) {
+        return {
+          ok: false,
+          code: "INVALID_REASON",
+          error: "Enter a clear follow-up care reason (at least 3 characters).",
+        };
+      }
       const created: FollowUpTask = {
         id: makeId("fu"),
         clinicId: state.workspace.clinicId,
@@ -1225,7 +1233,7 @@ export function createSandboxRepository(options?: {
         patientName: input.patientName.trim(),
         patientPhone: input.patientPhone,
         doctorName: input.doctorName,
-        reason: input.reason.trim(),
+        reason: cleanedReason,
         dueAt: input.dueAt,
         state: "SCHEDULED",
         priority: input.priority,

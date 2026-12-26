@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   classifyFollowUpBucket,
   computeFollowUpStats,
+  computeSnoozedDueDate,
 } from "@/src/lib/domain/followups";
 import {
   addDaysToIstDate,
@@ -56,6 +57,7 @@ export function FollowUpsView() {
   );
   const [newPriority, setNewPriority] = useState<FollowUpPriority>("ROUTINE");
   const [newChannel, setNewChannel] = useState<FollowUpChannel>("WHATSAPP");
+  const [newTaskError, setNewTaskError] = useState("");
 
   // Automation rules form state
   const [rulesDraft, setRulesDraft] = useState(automationRules);
@@ -96,7 +98,7 @@ export function FollowUpsView() {
 
   async function handleSnooze(task: FollowUpTask, days: number) {
     setBusyId(task.id);
-    const nextDate = addDaysToIstDate(getIstDateKey(), days);
+    const nextDate = computeSnoozedDueDate(task.dueAt, days);
     const res = await snoozeFollowUp(task.id, buildIstIso(nextDate, "10:00"));
     setBusyId(null);
     if (!res.ok) {
@@ -123,10 +125,16 @@ export function FollowUpsView() {
 
   async function handleCreateTask(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setNewTaskError("");
     const patient = patients.find((p) => p.id === newPatientId);
     const doctor = doctors.find((d) => d.id === newDoctorId);
     if (!patient) {
-      pushToast("Register and select a patient first.", "error");
+      setNewTaskError("Register and select a patient first.");
+      return;
+    }
+    const cleanedReason = newReason.trim();
+    if (cleanedReason.length < 3) {
+      setNewTaskError("Enter a follow-up care reason (at least 3 characters).");
       return;
     }
     setBusyId("new-task");
@@ -136,17 +144,18 @@ export function FollowUpsView() {
       patientName: patient.fullName,
       patientPhone: patient.phoneE164,
       doctorName: doctor?.displayName ?? actor.name,
-      reason: newReason.trim() || "Clinical follow-up review",
+      reason: cleanedReason,
       dueAt: buildIstIso(newDueDate, "10:00"),
       priority: newPriority,
       channel: newChannel,
     });
     setBusyId(null);
     if (!res.ok) {
-      pushToast(res.error, "error");
+      setNewTaskError(res.error);
       return;
     }
     setNewReason("");
+    setNewTaskError("");
     setNewTaskOpen(false);
     pushToast(`Follow-up created for ${patient.fullName}.`, "success");
   }
@@ -226,6 +235,7 @@ export function FollowUpsView() {
             onClick={() => {
               setNewPatientId(patients[0]?.id ?? "");
               setNewDoctorId(doctors[0]?.id ?? "");
+              setNewTaskError("");
               setNewTaskOpen(true);
             }}
           >
@@ -437,12 +447,21 @@ export function FollowUpsView() {
                 <span>Follow-up reason</span>
                 <input
                   required
+                  minLength={3}
                   value={newReason}
-                  onChange={(event) => setNewReason(event.target.value)}
+                  onChange={(event) => {
+                    setNewReason(event.target.value);
+                    if (newTaskError) setNewTaskError("");
+                  }}
                   placeholder="e.g. Review topical response / check MRI report"
                 />
               </label>
             </div>
+            {newTaskError && (
+              <div className="auth-feedback error" role="alert" style={{ marginTop: 12 }}>
+                {newTaskError}
+              </div>
+            )}
             <div className="editor-actions">
               <button
                 type="button"

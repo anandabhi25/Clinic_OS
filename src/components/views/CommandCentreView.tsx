@@ -84,8 +84,8 @@ export function CommandCentreView({
           label="Pending approvals"
           value={String(metrics.pendingApprovalsCount)}
           note={
-            metrics.approvalRatePct > 0
-              ? `${metrics.approvalRatePct}% approved`
+            metrics.approvedTotalCount + metrics.rejectedTotalCount > 0
+              ? `${metrics.approvedTotalCount} confirmed · ${metrics.rejectedTotalCount} rejected`
               : "Review queue"
           }
           tone="blue"

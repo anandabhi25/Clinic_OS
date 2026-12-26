@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AuthGate, useAuth } from "@/src/components/AuthGate";
 import {
   ErrorBoundary,
@@ -95,17 +95,29 @@ function TopHeader({
   title,
   subtitle,
   alerts,
+  alertsOpen,
+  setAlertsOpen,
   onSelectAlert,
 }: {
   title: string;
   subtitle: string;
   alerts: ClinicAlert[];
+  alertsOpen: boolean;
+  setAlertsOpen: (open: boolean | ((cur: boolean) => boolean)) => void;
   onSelectAlert: (view: AppView) => void;
 }) {
   const { user, signOut } = useAuth();
   const { workspace } = useClinicStore();
   const { t } = useLanguage();
-  const [alertsOpen, setAlertsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!alertsOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setAlertsOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [alertsOpen, setAlertsOpen]);
 
   const displayName = user.fullName || user.email.split("@")[0] || "Clinic staff";
   const initials = displayName
@@ -222,11 +234,40 @@ function ClinicApp() {
   const [consultContext, setConsultContext] = useState<{
     patientId: string | null;
     bookingId: string | null;
-  }>({ patientId: null, bookingId: null });
+    launchSeq: number;
+  }>({ patientId: null, bookingId: null, launchSeq: 0 });
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [showAllAudit, setShowAllAudit] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!switcherOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSwitcherOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [switcherOpen]);
+
+  function openView(nextView: AppView) {
+    setSwitcherOpen(false);
+    setAlertsOpen(false);
+    setView(nextView);
+  }
+
+  function launchConsultation(patientId: string | null, bookingId: string | null) {
+    setSwitcherOpen(false);
+    setAlertsOpen(false);
+    setConsultContext((prev) => ({
+      patientId,
+      bookingId,
+      launchSeq: prev.launchSeq + 1,
+    }));
+    setView("Consultations");
+  }
 
   const metrics = useMemo(
     () =>
@@ -382,10 +423,10 @@ function ClinicApp() {
               type="button"
               key={item.label}
               className={view === item.label ? "active" : ""}
-              onClick={() => setView(item.label)}
+              onClick={() => openView(item.label)}
             >
               <span>{item.icon}</span>
-              {item.label}
+              <T>{item.label}</T>
               {item.label === "Approvals" && metrics.pendingApprovalsCount > 0 && (
                 <b>{metrics.pendingApprovalsCount}</b>
               )}
@@ -412,7 +453,7 @@ function ClinicApp() {
             }}
           >
             <span>§</span>
-            Policy assistant ↗
+            <T>Policy assistant</T> ↗
           </a>
         </nav>
 
@@ -481,7 +522,9 @@ function ClinicApp() {
           title={activeHeader.title}
           subtitle={activeHeader.subtitle}
           alerts={metrics.alerts}
-          onSelectAlert={(targetView) => setView(targetView)}
+          alertsOpen={alertsOpen}
+          setAlertsOpen={setAlertsOpen}
+          onSelectAlert={(targetView) => openView(targetView)}
         />
 
         {loadError && (
@@ -503,54 +546,42 @@ function ClinicApp() {
           <ErrorBoundary key={view} fallbackTitle={`${activeHeader.title} encountered an error`}>
             {view === "Command centre" && (
               <CommandCentreView
-                onNavigate={setView}
-                onStartConsultation={(booking) => {
-                  setConsultContext({
-                    patientId: booking.patientId,
-                    bookingId: booking.id,
-                  });
-                  setView("Consultations");
-                }}
+                onNavigate={openView}
+                onStartConsultation={(booking) =>
+                  launchConsultation(booking.patientId, booking.id)
+                }
               />
             )}
             {view === "Approvals" && (
-              <ApprovalsView onOpenCalendar={() => setView("Clinic calendar")} />
+              <ApprovalsView onOpenCalendar={() => openView("Clinic calendar")} />
             )}
             {view === "Clinic calendar" && (
               <ClinicCalendarView
-                onStartConsultation={(booking) => {
-                  setConsultContext({
-                    patientId: booking.patientId,
-                    bookingId: booking.id,
-                  });
-                  setView("Consultations");
-                }}
+                onStartConsultation={(booking) =>
+                  launchConsultation(booking.patientId, booking.id)
+                }
               />
             )}
             {view === "Consultations" && (
               <ConsultationsView
-                key={`${consultContext.patientId ?? "default"}-${consultContext.bookingId ?? "none"}`}
+                key={`consult-${consultContext.launchSeq}`}
                 initialPatientId={consultContext.patientId}
                 initialBookingId={consultContext.bookingId}
-                onClearContext={() =>
-                  setConsultContext({ patientId: null, bookingId: null })
-                }
               />
             )}
             {view === "Patients" && (
               <PatientsView
-                onStartConsultationForPatient={(patientId) => {
-                  setConsultContext({ patientId, bookingId: null });
-                  setView("Consultations");
-                }}
+                onStartConsultationForPatient={(patientId) =>
+                  launchConsultation(patientId, null)
+                }
               />
             )}
             {view === "Follow-ups" && <FollowUpsView />}
             {view === "Doctors" && (
-              <DoctorsView onOpenCalendar={() => setView("Clinic calendar")} />
+              <DoctorsView onOpenCalendar={() => openView("Clinic calendar")} />
             )}
             {view === "Voice desk" && (
-              <VoiceDeskView onDraftCreated={() => setView("Approvals")} />
+              <VoiceDeskView onDraftCreated={() => openView("Approvals")} />
             )}
           </ErrorBoundary>
         )}
@@ -578,7 +609,11 @@ function ClinicApp() {
         <button
           type="button"
           className={mobileMoreOpen ? "active" : ""}
-          onClick={() => setMobileMoreOpen(true)}
+          onClick={() => {
+            setAlertsOpen(false);
+            setSwitcherOpen(false);
+            setMobileMoreOpen(true);
+          }}
         >
           <span>⋯</span>
           <small>More</small>
@@ -617,6 +652,59 @@ function ClinicApp() {
             <strong>§ Policy & Compliance Assistant ↗</strong>
             <small style={{ color: "var(--muted)" }}>Open offline handbook Q&A</small>
           </a>
+          <button
+            type="button"
+            className="popover-item"
+            onClick={() => {
+              setMobileMoreOpen(false);
+              setHelpOpen(true);
+            }}
+          >
+            <strong>? Implementation & Setup Guide</strong>
+            <small style={{ color: "var(--muted)" }}>Clerk + Supabase linking & RBAC guide</small>
+          </button>
+          {canViewAuditLog(actor.role) && (
+            <button
+              type="button"
+              className="popover-item"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                setShowAllAudit(false);
+                setAuditOpen(true);
+              }}
+            >
+              <strong>Clinic Audit Log ({auditLog.length})</strong>
+              <small style={{ color: "var(--muted)" }}>Immutable activity trail</small>
+            </button>
+          )}
+          {storageMode === "sandbox" && (
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="secondary-button"
+                style={{ fontSize: 12, padding: "7px 10px" }}
+                onClick={() => {
+                  resetSandboxData?.();
+                  setMobileMoreOpen(false);
+                  pushToast("Reset Preview Sandbox to sample clinic data.", "info");
+                }}
+              >
+                Reset sample data
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                style={{ fontSize: 12, padding: "7px 10px" }}
+                onClick={() => {
+                  clearSandboxToEmpty?.();
+                  setMobileMoreOpen(false);
+                  pushToast("Cleared Sandbox to empty clinic state.", "info");
+                }}
+              >
+                Test empty clinic
+              </button>
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -695,30 +783,48 @@ function ClinicApp() {
 
       <Modal
         open={auditOpen}
-        onClose={() => setAuditOpen(false)}
+        onClose={() => {
+          setAuditOpen(false);
+          setShowAllAudit(false);
+        }}
         eyebrow="IMMUTABLE AUDIT TRAIL"
-        title="Clinic audit log"
+        title={`Clinic audit log (${auditLog.length})`}
         wide
       >
         {auditLog.length === 0 ? (
           <div className="empty-state">No audit events recorded yet.</div>
         ) : (
-          <div className="timeline-list">
-            {auditLog.slice(0, 30).map((entry) => (
-              <div className="timeline-card" key={entry.id}>
-                <div className="timeline-card-head">
-                  <strong>{entry.action}</strong>
-                  <small style={{ color: "var(--muted)" }}>
-                    {formatIstShortDate(entry.occurredAt)} · {formatIstTime(entry.occurredAt)}
-                  </small>
-                </div>
-                <p>
-                  Actor: <strong>{entry.actorName}</strong> · Target:{" "}
-                  <code>{entry.entityType}</code> ({entry.entityId})
-                </p>
+          <>
+            {auditLog.length > 30 && !showAllAudit && (
+              <div className="sandbox-banner-bar" style={{ marginBottom: 10, fontSize: 12, color: "var(--muted)" }}>
+                <span>Showing latest 30 of {auditLog.length} events</span>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  style={{ fontSize: 12, padding: "5px 10px" }}
+                  onClick={() => setShowAllAudit(true)}
+                >
+                  Show all ({auditLog.length})
+                </button>
               </div>
-            ))}
-          </div>
+            )}
+            <div className="timeline-list">
+              {(showAllAudit ? auditLog : auditLog.slice(0, 30)).map((entry) => (
+                <div className="timeline-card" key={entry.id}>
+                  <div className="timeline-card-head">
+                    <strong>{entry.action}</strong>
+                    <small style={{ color: "var(--muted)" }}>
+                      {formatIstShortDate(entry.occurredAt)} · {formatIstTime(entry.occurredAt)}
+                    </small>
+                  </div>
+                  <p>
+                    Actor: <strong>{entry.actorName}</strong> · Target:{" "}
+                    <code>{entry.entityType}</code> ({entry.entityId})
+                  </p>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </Modal>
     </main>

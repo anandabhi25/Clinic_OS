@@ -3041,7 +3041,7 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 90;
   background: rgba(16, 36, 62, 0.52);
   backdrop-filter: blur(3px);
   display: grid;
@@ -3068,15 +3068,17 @@ body {
 .toast-stack {
   position: fixed;
   right: 20px;
-  bottom: 24px;
-  z-index: 80;
+  top: 16px;
+  z-index: 100;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: min(420px, calc(100vw - 32px));
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 24px));
+  pointer-events: none;
 }
 
 .toast-item {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3574,8 +3576,14 @@ body {
   cursor: pointer;
 }
 
-.doctor-menu-dropdown button:hover {
+.doctor-menu-dropdown button:hover:not(:disabled) {
   background: #f2f5f7;
+}
+
+.doctor-menu-dropdown button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  color: var(--muted) !important;
 }
 
 .error-boundary-card {
@@ -3630,8 +3638,10 @@ body {
     grid-template-columns: 1fr;
   }
   .toast-stack {
-    bottom: 76px;
+    top: 12px;
     right: 12px;
+    left: 12px;
+    max-width: none;
   }
 }
 
@@ -3781,6 +3791,6 @@ body {
     max-width: none;
     max-height: calc(100vh - 156px);
     overflow-y: auto;
-    z-index: 70;
+    z-index: 65;
   }
 }

@@ -26,6 +26,8 @@ export type ClinicMetrics = {
   completedTodayCount: number;
   pendingApprovals: Booking[];
   pendingApprovalsCount: number;
+  approvedTotalCount: number;
+  rejectedTotalCount: number;
   approvalRatePct: number;
   activeDoctorsCount: number;
   onLeaveDoctorsCount: number;
@@ -81,6 +83,9 @@ export function computeClinicMetrics(
       b.state === "CONFIRMED" ||
       b.state === "APPROVED" ||
       b.state === "COMPLETED",
+  ).length;
+  const rejectedTotalCount = input.bookings.filter(
+    (b) => b.state === "REJECTED",
   ).length;
   const approvalRatePct =
     reviewedCount === 0
@@ -153,6 +158,8 @@ export function computeClinicMetrics(
     completedTodayCount,
     pendingApprovals,
     pendingApprovalsCount: pendingApprovals.length,
+    approvedTotalCount,
+    rejectedTotalCount,
     approvalRatePct,
     activeDoctorsCount,
     onLeaveDoctorsCount,

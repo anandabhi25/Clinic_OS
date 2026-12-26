@@ -31,7 +31,8 @@ import {
 
 const HOURS = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"];
 const START_MINUTE = 9 * 60;
-const TOTAL_MINUTES = 11 * 60; // 09:00 to 20:00
+const HOUR_HEIGHT_PX = 96; // 1.6px/min -> 20-min slot = 32px, aligns exactly with 11 hourly rows
+const LANE_TOTAL_HEIGHT_PX = HOURS.length * HOUR_HEIGHT_PX;
 
 export function ClinicCalendarView({
   onStartConsultation,
@@ -307,19 +308,61 @@ export function ClinicCalendarView({
           <div
             className="calendar-grid dynamic-lanes"
             style={{
-              gridTemplateColumns: `76px repeat(${visibleDoctors.length}, minmax(170px, 1fr))`,
+              gridTemplateColumns: `68px repeat(${visibleDoctors.length}, minmax(175px, 1fr))`,
             }}
           >
-            <div className="time-column">
+            <div
+              className="time-column"
+              style={{
+                gridTemplateRows: `56px repeat(${HOURS.length}, ${HOUR_HEIGHT_PX}px)`,
+              }}
+            >
               <span />
               {HOURS.map((time) => (
                 <time key={time}>{time}</time>
               ))}
             </div>
             {visibleDoctors.map((doctor) => {
-              const laneItems = dayBookings.filter((b) => b.doctorId === doctor.id);
+              const laneItems = dayBookings
+                .filter((b) => b.doctorId === doctor.id)
+                .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+
+              // Prevent consecutive compact cards from visually occluding each other
+              const positioned = laneItems.reduce<
+                Array<{ item: Booking; topPx: number; heightPx: number }>
+              >((acc, item) => {
+                const mins = getIstMinutesSinceMidnight(item.startsAt);
+                const duration = Math.max(
+                  15,
+                  (new Date(item.endsAt).getTime() -
+                    new Date(item.startsAt).getTime()) /
+                    60_000,
+                );
+                const rawTop = Math.max(
+                  2,
+                  ((mins - START_MINUTE) / 60) * HOUR_HEIGHT_PX,
+                );
+                const prev = acc[acc.length - 1];
+                const topPx = prev
+                  ? Math.max(rawTop, prev.topPx + prev.heightPx + 4)
+                  : rawTop;
+                const heightPx = Math.max(44, (duration / 60) * HOUR_HEIGHT_PX - 4);
+                acc.push({
+                  item,
+                  topPx: Math.min(LANE_TOTAL_HEIGHT_PX - heightPx - 2, topPx),
+                  heightPx,
+                });
+                return acc;
+              }, []);
+
               return (
-                <div className="doctor-lane" key={doctor.id}>
+                <div
+                  className="doctor-lane"
+                  key={doctor.id}
+                  style={{
+                    gridTemplateRows: `56px ${LANE_TOTAL_HEIGHT_PX}px`,
+                  }}
+                >
                   <div className="lane-head">
                     <DoctorAvatar doctor={doctor} />
                     <span>
@@ -330,23 +373,17 @@ export function ClinicCalendarView({
                       </small>
                     </span>
                   </div>
-                  <div className="lane-slots tall-lane">
+                  <div
+                    className="lane-slots tall-lane"
+                    style={{
+                      height: `${LANE_TOTAL_HEIGHT_PX}px`,
+                      background: `repeating-linear-gradient(to bottom, #fff 0, #fff ${HOUR_HEIGHT_PX - 1}px, #edf0f2 ${HOUR_HEIGHT_PX}px)`,
+                    }}
+                  >
                     {doctor.status === "ON_LEAVE" && (
                       <div className="leave-block"><T>ON LEAVE</T></div>
                     )}
-                    {laneItems.map((item) => {
-                      const mins = getIstMinutesSinceMidnight(item.startsAt);
-                      const duration = Math.max(
-                        18,
-                        (new Date(item.endsAt).getTime() -
-                          new Date(item.startsAt).getTime()) /
-                          60_000,
-                      );
-                      const topPct = Math.min(
-                        92,
-                        Math.max(1, ((mins - START_MINUTE) / TOTAL_MINUTES) * 100),
-                      );
-                      const heightPct = Math.max(8, (duration / TOTAL_MINUTES) * 100);
+                    {positioned.map(({ item, topPx, heightPx }) => {
                       const needsReassign = doctor.status === "ON_LEAVE";
 
                       return (
@@ -354,7 +391,7 @@ export function ClinicCalendarView({
                           type="button"
                           key={item.id}
                           className={`calendar-event interactive ${doctor.specialty === "DERMATOLOGY" ? "derm" : "ortho"} ${item.state === "REVIEW_REQUESTED" ? "soft" : ""} ${item.state === "COMPLETED" ? "done" : ""} ${needsReassign ? "needs-reassign" : ""}`}
-                          style={{ top: `${topPct}%`, minHeight: `${heightPct}%` }}
+                          style={{ top: `${topPx}px`, height: `${heightPx}px` }}
                           onClick={() => openDetail(item)}
                         >
                           <strong>

@@ -111,7 +111,7 @@ export function computeClinicMetrics(
     alerts.push({
       id: "alert-reassign",
       severity: "danger",
-      title: `${needsReassignBookings.length} booking${needsReassignBookings.length === 1 ? "" : "s"} need doctor reassignment`,
+      title: `${needsReassignBookings.length} booking${needsReassignBookings.length === 1 ? " needs" : "s need"} doctor reassignment`,
       detail: `${needsReassignBookings[0].patientName} is assigned to a doctor marked On leave.`,
       targetView: "Clinic calendar",
     });

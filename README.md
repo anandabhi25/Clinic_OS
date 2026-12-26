@@ -1,74 +1,74 @@
-# Saarthi Clinic OS
+# Saarthi ClinicOS
 
-> Role-aware Policy & Compliance RAG assistant for clinic staff: cited handbook answers, guardrails, and human escalation.
+> Bilingual, human-controlled clinic operations platform for dermatology and orthopaedics clinics in India — plus an embedded Policy & Compliance RAG Assistant.
 
-**Status legend:** ✅ Implemented (observed in live demo) · ❓ Inferred from UI, verify against `index.html` · 🟡 Planned
+## What is in this repository
 
-## Product Summary
-- Answers administrative clinic-policy questions and shows the handbook sections behind every answer.
-- Retrieval is filtered by staff role (All Roles, Nurse, Front Desk, Medical Assistant).
-- Edge cases are escalated to a human and recorded in an exportable guardrail log.
-- Ships with synthetic policies for onboarding practice. No PHI is stored or accepted.
-- Part of the broader Saarthi ClinicOS platform vision (EMR, billing, WhatsApp automation), which is 🟡 Planned.
-
-## Live Demo
-**https://clinic-os-amber.vercel.app** (Hosted Demo Mode: instant, $0, offline policy text)
-
-## Core Modules
-| Module | Status | Description |
-|---|---|---|
-| Policy Q&A | ✅ | Chat over clinic handbook with preset questions, source-section citations, Clear Chat |
-| Role-aware retrieval | ✅ | Role selector scopes retrieval and practice cards |
-| Guardrails & escalation | ✅ | Human-escalation counter, guardrail/escalation log, CSV download |
-| Flashcards | ❓ | Policy practice cards for onboarding |
-| Evaluation Dashboard | ❓ | Answer-quality review view |
-| Dual runtime | ✅ | Offline (local policy text) or Live (OpenAI key, optional streaming) |
-| EMR, scheduling, billing | 🟡 | See [Architecture Plan](./ClinicOS%20-%20Architecture%20Plan.md) |
-| WhatsApp / n8n workflows | 🟡 | See [Integration & API Guide](./Integration%20%26%20API%20Guide.md) |
+1. **Saarthi ClinicOS Web App (`app/`, `src/`)** — Next.js App Router application covering:
+   - Command centre with live clinic metrics, patient flow, and alerts
+   - Staff-approved booking workflow (`Approvals`) with conflict detection
+   - Shared clinic calendar (`Clinic calendar`) with doctor lanes and Today / Tomorrow / Week views
+   - Consultation review (`Consultations`) with editable drafts, doctor sign & lock, and follow-up generation
+   - Patient records (`Patients`) with search, registration, and longitudinal timelines
+   - Follow-up engine (`Follow-ups`) with task management and automation rules
+   - Doctor & team management (`Doctors`) with shifts, leave handling, and staff invitations
+   - Bilingual English / Hindi UI (`EN` / `हि`)
+2. **Policy & Compliance Assistant (`public/policy-assistant.html`)** — Standalone offline-capable RAG handbook assistant preserved at `/policy-assistant.html`.
+3. **Database & Migrations (`supabase/migrations/`, `database/`)** — PostgreSQL schema with Row Level Security (RLS) and audit logging.
 
 ## Tech Stack
-| Layer | Current | Planned |
-|---|---|---|
-| Frontend | Standalone static `index.html` (HTML/CSS/JS) | Modular `/src`, component split |
-| Retrieval | Local synthetic policy text (offline) | Vector store (pgvector) |
-| LLM | OpenAI API, user-supplied key, optional streaming | Server-side proxy, key never in browser |
-| Backend / DB | None | Supabase (Postgres, Auth, RLS) |
-| Automation | None | n8n, WhatsApp Business API |
-| Hosting / CI | Vercel (Git-integrated, preview + production) | Same |
+
+| Layer | Technology |
+|---|---|
+| Frontend & API | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4 |
+| Authentication | Clerk (`@clerk/nextjs`) with Email, Password Reset, Google OAuth & Mobile OTP |
+| Backend / DB | Supabase (PostgreSQL + Row Level Security via Clerk Third-Party Auth) |
+| External Adapters | Provider-neutral interfaces in `src/integrations/` (Calendar, WhatsApp, SMS fallback, Voice, Video, Clinical AI) |
+| Hosting | Vercel (`vercel.json` -> native Next.js build) |
 
 ## Local Setup
-```bash
-git clone https://github.com/anandabhi25/Clinic_OS.git
-cd Clinic_OS
-python3 -m http.server 8080   # or: npx serve .
-# open http://localhost:8080
-```
-- No build step or dependencies. Opening `index.html` directly also works.
-- Live mode: paste an OpenAI API key in the sidebar and enable "Use live streaming". Do not commit keys.
 
-## Repository Layout
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
 ```
-Clinic_OS/
-├── README.md
-├── ClinicOS - Architecture Plan.md
-├── ClinicOS - Enterprise Dashboard.md
-├── Integration & API Guide.md
-├── ClientRequirements.md
-├── todo.md
-├── index.html                                   # production entry (Vercel)
-├── index-69af40515d8c4d048b9259ad67185bd0.html  # upload duplicate; archive (see todo.md)
-└── Saarthi-ClinicOS-Update.zip                  # update bundle; unpack and audit (see todo.md)
+
+Open `http://localhost:3000` (and `/policy-assistant.html` for the standalone policy handbook assistant).
+
+- **Without keys configured:** the app boots cleanly in an explicit **Preview Sandbox Mode** so you can inspect and test all workflows without mixing fake data into a real database.
+- **With Clerk + Supabase keys configured:** real Clerk authentication and Supabase RLS-protected persistence activate automatically. See `supabase/README.md` for one-time setup.
+
+## Validation
+
+```bash
+npm run check   # typecheck + lint + tests + production build
+```
+
+Individual commands:
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
 ```
 
 ## Documentation Index
-| Doc | Purpose |
-|---|---|
-| [Architecture Plan](./ClinicOS%20-%20Architecture%20Plan.md) | System design, state flow, data schema, Vercel pipeline |
-| [Enterprise Dashboard](./ClinicOS%20-%20Enterprise%20Dashboard.md) | UI layout, roles, workflows, KPI widgets |
-| [Integration & API Guide](./Integration%20%26%20API%20Guide.md) | LLM, WhatsApp, n8n, API contracts, webhooks |
-| [ClientRequirements](./ClientRequirements.md) | Functional and non-functional requirements |
-| [todo](./todo.md) | Prioritized backlog |
 
-## Safety
-- Synthetic policies only. Never enter patient information in chat.
-- The assistant answers administrative policy questions, not clinical advice.
+| Document | Purpose |
+|---|---|
+| [docs/PRD.md](./docs/PRD.md) | Product requirements, booking & clinical-note rules, release gates |
+| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | End-to-end technical design |
+| [docs/API_AND_EVENTS.md](./docs/API_AND_EVENTS.md) | API contracts, state transitions, idempotency, event envelope |
+| [docs/BETA_SECURITY.md](./docs/BETA_SECURITY.md) | Security boundary and beta readiness checklist |
+| [docs/EXECUTION_PLAN.md](./docs/EXECUTION_PLAN.md) | Delivery phases and test plan |
+| [supabase/README.md](./supabase/README.md) | Supabase + Clerk setup and migration instructions |
+| [ClinicOS - Architecture Plan.md](./ClinicOS%20-%20Architecture%20Plan.md) | Policy assistant & platform roadmap |
+| [ClinicOS - Enterprise Dashboard.md](./ClinicOS%20-%20Enterprise%20Dashboard.md) | Dashboard layout, roles, and KPI definitions |
+| [Integration & API Guide.md](./Integration%20%26%20API%20Guide.md) | Provider integration contracts and webhooks |
+| [ClientRequirements.md](./ClientRequirements.md) | Functional and non-functional requirements |
+
+## Safety Boundary
+
+Saarthi drafts and routes administrative and clinical workflows. It does not independently diagnose, prescribe, sign clinical notes, or handle medical emergencies. All patient-facing bookings and clinical notes require explicit staff/doctor approval.

@@ -1,5 +1,16 @@
 import type { FollowUpTask } from "../types.ts";
-import { getIstDateKey } from "./ist-time.ts";
+import { addDaysToIstDate, getIstDateKey } from "./ist-time.ts";
+
+export function computeSnoozedDueDate(
+  currentDueAtIso: string,
+  deltaDays: number,
+  now: Date = new Date(),
+): string {
+  const todayKey = getIstDateKey(now);
+  const currentDueKey = getIstDateKey(new Date(currentDueAtIso));
+  const baseKey = currentDueKey > todayKey ? currentDueKey : todayKey;
+  return addDaysToIstDate(baseKey, deltaDays);
+}
 
 export type FollowUpBucket =
   | "overdue"

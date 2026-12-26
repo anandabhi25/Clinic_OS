@@ -29,11 +29,9 @@ function makeRxItem(): PrescriptionItem {
 export function ConsultationsView({
   initialPatientId,
   initialBookingId,
-  onClearContext,
 }: {
   initialPatientId?: string | null;
   initialBookingId?: string | null;
-  onClearContext?: () => void;
 }) {
   const {
     actor,
@@ -119,7 +117,6 @@ export function ConsultationsView({
     setFollowUpReason("");
     setFollowUpPriority("ROUTINE");
     setFormError("");
-    onClearContext?.();
   }
 
   function loadDraftIntoEditor(noteId: string) {

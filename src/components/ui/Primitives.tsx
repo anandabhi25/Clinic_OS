@@ -109,10 +109,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const pushToast = useCallback(
     (message: string, tone: ToastItem["tone"] = "info") => {
       const id = `toast-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
-      setToasts((current) => [...current, { id, tone, message }]);
-      if (tone !== "error") {
-        window.setTimeout(() => dismiss(id), 4500);
-      }
+      setToasts((current) => [...current.slice(-1), { id, tone, message }]);
+      window.setTimeout(() => dismiss(id), tone === "error" ? 6000 : 3500);
     },
     [dismiss],
   );

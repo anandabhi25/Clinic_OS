@@ -1,45 +1,35 @@
-# Beta security and patient-data readiness
+# Beta Security & Patient-Data Readiness
 
-## Current boundary
+## Current Architecture Boundary
 
-Saarthi ClinicOS is an authenticated staff product. Patients do not receive
-accounts in this phase. Each first-time beta registrant receives a separate
-clinic workspace; Row Level Security limits records to members of that clinic.
+Saarthi ClinicOS is an authenticated staff operations platform. Authentication is handled by **Clerk** (`@clerk/nextjs`) and clinic records are stored in **Supabase PostgreSQL** with **Row Level Security (RLS)** authenticated via Supabase's native **Clerk Third-Party Auth** integration (`auth.jwt() ->> 'sub'`).
 
-## Required before real patient entry
+Each first-time clinic registrant provisions an isolated clinic workspace; invited staff automatically join the inviting clinic with the role configured by their clinic administrator.
 
-1. Apply `supabase/migrations/202607240001_saarthi_beta.sql`.
-2. Confirm every table reports Row Level Security enabled.
-3. Run Supabase Security Advisor and resolve actionable findings.
-4. Test isolation with two synthetic clinic accounts.
-5. Document the clinic's consent, retention, correction and incident-response
-   process.
-6. Restrict beta invitations operationally even though public sign-up is open.
+## Required Before Entering Real Patient Data
 
-## Data handling implemented
+1. Configure Clerk + Supabase Third-Party Auth per [`supabase/README.md`](../supabase/README.md).
+2. Apply the hardened schema migration: `supabase/migrations/202612260001_saarthi_clerk_hardened.sql`.
+3. Confirm in **Supabase -> Database -> Security Advisor** that every table in `public` reports **Row Level Security enabled** with zero anonymous access.
+4. Configure `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in Vercel environment settings.
+5. Verify tenant isolation and RBAC with two test accounts (an Administrator/Receptionist cannot sign clinical notes; a Receptionist cannot modify `clinic_memberships` or `staff_invitations`).
+6. Document the clinic's DPDP Act 2023 consent, retention, correction, and incident-response procedures.
 
-- The browser uses only a publishable Supabase key.
-- Sensitive tables reject anonymous access.
-- Authenticated reads are scoped through clinic membership.
-- Patient and clinical-note writes record the authenticated creator.
-- Consultation notes are explicitly approved before their locked state is saved.
-- The data model includes an append-only audit-event table for future workflows.
+## Data-Handling & Security Controls Implemented
 
-## Known beta limitations
+- **Strict tenant isolation:** every clinical table enforces `public.is_clinic_member(clinic_id)` via Postgres RLS.
+- **Role-Based Access Control (SQL + domain + UI):**
+  - `is_clinic_admin()` strictly guards `clinic_memberships`, `staff_invitations`, `clinics`, `clinic_settings`, and `audit_log` reads (preventing receptionist privilege escalation).
+  - `is_clinic_doctor()` strictly guards `consultation_notes` transitions to `APPROVED_LOCKED`.
+  - `can_manage_clinic_ops()` allows Administrators and Receptionists to manage doctor schedules and booking approvals.
+- **Immutable signed EHR notes:** `notes_draft_update` allows doctors to sign saved `DRAFT` notes (`DRAFT` -> `APPROVED_LOCKED`) with a SHA-256 `content_hash`, `signed_by`, and `approved_at`, while blocking any subsequent `UPDATE` or `DELETE` on locked notes.
+- **Transactional clash protection:** `create_booking_checked(...)` uses `pg_advisory_xact_lock` + idempotency keys to reject `ON_LEAVE` doctors and overlapping slots.
+- **Strict sandbox separation:** when Supabase is configured, synthetic demo data is never mixed into real clinics; every failed write surfaces explicitly.
+- **Zero anonymous exposure:** `revoke all on all tables in schema public from anon`.
 
-- Google login is inactive until Google credentials are configured in Supabase.
-- Mobile OTP is inactive until a supported SMS provider is configured.
-- Voice, video, Google Calendar and WhatsApp adapters remain sandbox/demo
-  interfaces.
-- The UI does not yet include staff invitation approval, MFA enforcement,
-  amendment workflows, data export/deletion or production monitoring.
-- The visual “EHR lock” is an application state; production immutability requires
-  a database RPC and amendment ledger.
+## Still Staged Before Wider Production Launch
 
-## Production hardening gate
-
-Before a wider rollout, add administrator-approved staff invitations, role
-verification, MFA for privileged users, database backups, field-level encryption
-where risk analysis requires it, short-lived media storage with verified
-deletion, structured audit review, rate limits and an executed data-processing
-agreement with every provider.
+- Live WhatsApp Cloud API / SMS DLT credentials and webhook signature verification.
+- Live Indian telephony (Exotel), ASR (Deepgram), and Daily telehealth recording deletion workers.
+- MFA enforcement in Clerk for Administrator and Doctor roles.
+- Formal automated backups + tested restore drill, Sentry error reporting, and signed DPAs with vendors.

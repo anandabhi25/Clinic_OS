@@ -259,6 +259,13 @@ function ClerkAuthGate({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+const DEFAULT_SANDBOX_NAMES: Record<StaffRole, string> = {
+  ADMINISTRATOR: "Anjali Shah (Admin)",
+  DOCTOR: "Dr Meera Kapoor",
+  RECEPTIONIST: "Neha Front Desk",
+  FOLLOWUP_STAFF: "Rohan Care Coordinator",
+};
+
 function SandboxAuthGate({ children }: { children: React.ReactNode }) {
   const sandboxUser = useSyncExternalStore(
     subscribeSandboxSession,
@@ -266,7 +273,8 @@ function SandboxAuthGate({ children }: { children: React.ReactNode }) {
     getServerSandboxSnapshot,
   );
   const [role, setRole] = useState<StaffRole>("ADMINISTRATOR");
-  const [fullName, setFullName] = useState("Dr Meera Kapoor");
+  const [fullName, setFullName] = useState(DEFAULT_SANDBOX_NAMES.ADMINISTRATOR);
+  const [nameEdited, setNameEdited] = useState(false);
   const [clinicName, setClinicName] = useState("Saarthi Dermatology & Ortho Clinic");
 
   const signOut = useCallback(async () => {
@@ -331,7 +339,10 @@ function SandboxAuthGate({ children }: { children: React.ReactNode }) {
                     name="fullName"
                     required
                     value={fullName}
-                    onChange={(event) => setFullName(event.target.value)}
+                    onChange={(event) => {
+                      setFullName(event.target.value);
+                      setNameEdited(true);
+                    }}
                     placeholder="Dr Meera Kapoor"
                   />
                 </label>
@@ -351,7 +362,13 @@ function SandboxAuthGate({ children }: { children: React.ReactNode }) {
                 <select
                   name="role"
                   value={role}
-                  onChange={(event) => setRole(event.target.value as StaffRole)}
+                  onChange={(event) => {
+                    const nextRole = event.target.value as StaffRole;
+                    setRole(nextRole);
+                    if (!nameEdited) {
+                      setFullName(DEFAULT_SANDBOX_NAMES[nextRole]);
+                    }
+                  }}
                 >
                   {ALL_STAFF_ROLES.map((item) => (
                     <option key={item} value={item}>

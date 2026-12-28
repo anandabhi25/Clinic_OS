@@ -56,8 +56,8 @@ test("populated clinic computes real today counts, leave-reassignment alerts, an
   assert.ok(metrics.alerts.some((a) => a.targetView === "Follow-ups"));
 });
 
-test("app/page.tsx has zero hardcoded fake metrics or stale placeholder dates", () => {
-  const pageSrc = fs.readFileSync(path.join(root, "app", "page.tsx"), "utf8");
+test("app/app/page.tsx has zero hardcoded fake metrics or stale placeholder dates", () => {
+  const pageSrc = fs.readFileSync(path.join(root, "app", "app", "page.tsx"), "utf8");
   assert.doesNotMatch(pageSrc, /THURSDAY,\s*24\s*JULY/i);
   assert.doesNotMatch(pageSrc, /₹18\.5k/);
   assert.doesNotMatch(pageSrc, /Allergic contact dermatitis/);

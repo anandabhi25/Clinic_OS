@@ -399,7 +399,7 @@ function SandboxAuthGate({ children }: { children: React.ReactNode }) {
                 <code>NEXT_PUBLIC_SUPABASE_URL</code>, and{" "}
                 <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> (currently{" "}
                 {isSupabaseConfigured ? "Supabase URL set" : "no Supabase keys set"})
-                and apply <code>supabase/migrations/202612260001_saarthi_clerk_hardened.sql</code>.
+                and apply the database migrations listed in <code>supabase/README.md</code>.
               </p>
             </div>
             <p className="auth-terms">

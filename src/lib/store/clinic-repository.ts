@@ -82,6 +82,13 @@ export type SaveNoteInput = {
   followUpPriority: FollowUpPriority;
 };
 
+export type SignedNoteResult = {
+  note: ConsultationNote;
+  createdFollowUp: FollowUpTask | null;
+  /** Set when the note was signed but its follow-up could not be saved. */
+  followUpError?: string;
+};
+
 export type CreateFollowUpInput = {
   patientId: string | null;
   doctorId: string | null;
@@ -157,7 +164,7 @@ export interface ClinicRepository {
   approveAndLockNote(
     input: SaveNoteInput,
     actor: ActorContext,
-  ): Promise<ActionResult<{ note: ConsultationNote; createdFollowUp: FollowUpTask | null }>>;
+  ): Promise<ActionResult<SignedNoteResult>>;
 
   createFollowUp(
     input: CreateFollowUpInput,

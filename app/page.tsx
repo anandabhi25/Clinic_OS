@@ -728,7 +728,7 @@ function ClinicApp() {
             <strong>2. Link Supabase Database & Hardened RLS</strong>
             <p>
               In Supabase Dashboard → Authentication → Third-Party Auth, add Clerk with your Clerk Domain.
-              Then apply <code>supabase/migrations/202612260001_saarthi_clerk_hardened.sql</code> in SQL Editor.
+              Then apply the migrations listed in <code>supabase/README.md</code>, in order, in SQL Editor.
             </p>
           </div>
           <div className="timeline-card">

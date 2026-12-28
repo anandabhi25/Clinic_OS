@@ -5,6 +5,7 @@ import {
   formatIstShortDate,
   formatIstTime,
 } from "@/src/lib/domain/ist-time";
+import { hasNoKnownAllergies } from "@/src/lib/domain/allergies";
 import { T } from "@/src/lib/i18n";
 import { useClinicStore } from "@/src/lib/store/ClinicStoreProvider";
 import type { Patient, Specialty } from "@/src/lib/types";
@@ -334,10 +335,10 @@ export function PatientsView({
         {selectedPatient && (
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div
-              className={`allergy-banner ${selectedPatient.allergies.toLowerCase().includes("none") ? "clear" : ""}`}
+              className={`allergy-banner ${hasNoKnownAllergies(selectedPatient.allergies) ? "clear" : ""}`}
               style={{ marginBottom: 0 }}
             >
-              {selectedPatient.allergies.toLowerCase().includes("none")
+              {hasNoKnownAllergies(selectedPatient.allergies)
                 ? "✓ No known drug/contact allergies reported"
                 : `⚠ Allergies: ${selectedPatient.allergies}`}
             </div>

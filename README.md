@@ -34,7 +34,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:3000` (and `/policy-assistant.html` for the standalone policy handbook assistant).
+Open `http://localhost:3000` for the landing page, `/app` for the clinic workspace (and `/policy-assistant.html` for the standalone policy handbook assistant).
 
 - **Without keys configured:** the app boots cleanly in an explicit **Preview Sandbox Mode** so you can inspect and test all workflows without mixing fake data into a real database.
 - **With Clerk + Supabase keys configured:** real Clerk authentication and Supabase RLS-protected persistence activate automatically. See `supabase/README.md` for one-time setup.

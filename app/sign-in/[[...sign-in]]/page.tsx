@@ -40,7 +40,7 @@ export default function SignInPage() {
                 <br />
                 Add <code>NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and{" "}
                 <code>CLERK_SECRET_KEY</code> to activate live sign-in, or{" "}
-                <Link href="/">return to the workspace Preview Sandbox</Link>.
+                <Link href="/app">return to the workspace Preview Sandbox</Link>.
               </p>
             </div>
           )}

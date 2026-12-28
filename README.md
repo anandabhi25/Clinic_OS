@@ -1,5 +1,8 @@
 # Saarthi ClinicOS
 
+> [!IMPORTANT]
+> **This project has moved to [clinicosind/Clinic_OS](https://github.com/clinicosind/Clinic_OS).** All new code goes there. This repository is the older copy, kept as it was on 28 December 2026 for reference. Please open issues and pull requests in the new repository.
+
 > Bilingual, human-controlled clinic operations platform for dermatology and orthopaedics clinics in India — plus an embedded Policy & Compliance RAG Assistant.
 
 ## What is in this repository

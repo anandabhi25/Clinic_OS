@@ -19,6 +19,7 @@ No shared JWT secrets or custom password flows are required.
 3. Open **SQL Editor**, paste and run:
    - `supabase/migrations/202612260001_saarthi_clerk_hardened.sql`
    - then `supabase/migrations/202612280001_invites_and_booking_rules.sql`
+   - then `supabase/migrations/202612280002_waitlist.sql` (landing page waiting list; read it in Table Editor -> `waitlist_signups`)
    *(Note: `202607240001_saarthi_beta.sql` is kept only for historical reference from the pre-Clerk prototype — do not apply it on a fresh Clerk-backed project.)*
 4. Open **Database -> Security Advisor** and confirm every table in `public` reports **Row Level Security enabled** with zero anonymous access.
 5. Copy `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or anon key) from **Project Settings -> API**.

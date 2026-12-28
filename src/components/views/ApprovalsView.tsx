@@ -84,7 +84,7 @@ export function ApprovalsView({
       return;
     }
     pushToast(
-      `Approved ${booking.patientName} (${formatRelativeDayLabel(booking.startsAt)}). Saved to calendar; WhatsApp/SMS reminder queued.`,
+      `Approved ${booking.patientName} (${formatRelativeDayLabel(booking.startsAt)}). Saved to calendar. No message was sent: WhatsApp/SMS is not set up yet, so please tell the patient.`,
       "success",
     );
   }
@@ -201,7 +201,7 @@ export function ApprovalsView({
                     </StatusPill>
                     {booking.notificationStatus === "QUEUED_SANDBOX" && (
                       <StatusPill tone="lavender">
-                        Reminder queued (WhatsApp/SMS pending setup)
+                        Patient not messaged (WhatsApp/SMS not set up)
                       </StatusPill>
                     )}
                   </div>

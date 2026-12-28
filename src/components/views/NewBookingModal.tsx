@@ -13,6 +13,7 @@ import {
   isValidPhone,
   normalizeIndianPhone,
 } from "@/src/lib/domain/ist-time";
+import { canApproveBookings } from "@/src/lib/domain/permissions";
 import { useClinicStore } from "@/src/lib/store/ClinicStoreProvider";
 import type { VisitType } from "@/src/lib/types";
 import { Modal, useToast } from "@/src/components/ui/Primitives";
@@ -40,6 +41,7 @@ export function NewBookingModal({
   prefill?: NewBookingPrefill;
 }) {
   const {
+    actor,
     doctors,
     patients,
     bookings,
@@ -80,8 +82,9 @@ export function NewBookingModal({
     initialPatient?.preferredLanguage ?? "Hindi",
   );
   const [intent, setIntent] = useState(prefill?.intent ?? "");
+  const canConfirm = canApproveBookings(actor.role);
   const [bookingState, setBookingState] = useState<"CONFIRMED" | "REVIEW_REQUESTED">(
-    prefill?.defaultState ?? "CONFIRMED",
+    canConfirm ? (prefill?.defaultState ?? "CONFIRMED") : "REVIEW_REQUESTED",
   );
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -336,6 +339,7 @@ export function NewBookingModal({
               <span>Booking workflow</span>
               <select
                 value={bookingState}
+                disabled={!canConfirm}
                 onChange={(event) =>
                   setBookingState(
                     event.target.value as "CONFIRMED" | "REVIEW_REQUESTED",

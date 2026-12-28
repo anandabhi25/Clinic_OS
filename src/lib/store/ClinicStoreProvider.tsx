@@ -39,6 +39,7 @@ import {
   type CreateFollowUpInput,
   type RegisterPatientInput,
   type SaveNoteInput,
+  type SignedNoteResult,
 } from "./clinic-repository";
 import { createSandboxRepository } from "./sandbox-repository";
 import { createSupabaseRepository } from "./supabase-repository";
@@ -85,7 +86,7 @@ type ClinicStoreContextValue = {
   saveNoteDraft: (input: SaveNoteInput) => Promise<ActionResult<ConsultationNote>>;
   approveAndLockNote: (
     input: SaveNoteInput,
-  ) => Promise<ActionResult<{ note: ConsultationNote; createdFollowUp: FollowUpTask | null }>>;
+  ) => Promise<ActionResult<SignedNoteResult>>;
 
   createFollowUp: (input: CreateFollowUpInput) => Promise<ActionResult<FollowUpTask>>;
   updateFollowUpStatus: (

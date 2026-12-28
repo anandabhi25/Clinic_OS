@@ -48,6 +48,27 @@ const ACCENTS: readonly Doctor["accent"][] = [
   "rose",
 ];
 
+// Supabase returns at most 1000 rows per request by default. Lists ask for the newest first,
+// so a long history can never push out today's work.
+const MAX_ROWS = 1000;
+
+function bookingFailure(
+  error: { message: string; code?: string } | null,
+  code: string,
+  fallback: string,
+): { ok: false; code: string; error: string } {
+  if (error?.code === "23P01" || error?.message.includes("BOOKING_SLOT_CONFLICT")) {
+    return {
+      ok: false,
+      code: "BOOKING_SLOT_CONFLICT",
+      error: "Another appointment for this doctor overlaps that time. Pick a different slot.",
+    };
+  }
+  const known = error?.message.match(/^(BOOKING_[A-Z_]+): (.+)$/);
+  if (known) return { ok: false, code: known[1], error: known[2] };
+  return { ok: false, code, error: error?.message ?? fallback };
+}
+
 function computeInitials(name: string): string {
   return (
     name
@@ -293,25 +314,25 @@ export function createSupabaseRepository(
           .select("*")
           .eq("clinic_id", ws.clinicId)
           .order("created_at", { ascending: false })
-          .limit(200),
+          .limit(MAX_ROWS),
         client
           .from("bookings")
           .select("*")
           .eq("clinic_id", ws.clinicId)
-          .order("starts_at")
-          .limit(250),
+          .order("starts_at", { ascending: false })
+          .limit(MAX_ROWS),
         client
           .from("consultation_notes")
           .select("*")
           .eq("clinic_id", ws.clinicId)
           .order("created_at", { ascending: false })
-          .limit(150),
+          .limit(MAX_ROWS),
         client
           .from("follow_up_tasks")
           .select("*")
           .eq("clinic_id", ws.clinicId)
-          .order("due_at")
-          .limit(200),
+          .order("due_at", { ascending: false })
+          .limit(MAX_ROWS),
         client
           .from("staff_invitations")
           .select("*")
@@ -355,13 +376,13 @@ export function createSupabaseRepository(
       );
       const bookings = (bookingsRes.data ?? []).map((row) =>
         mapBookingRow(row as Record<string, unknown>),
-      );
+      ).reverse();
       const notes = (notesRes.data ?? []).map((row) =>
         mapNoteRow(row as Record<string, unknown>),
       );
       const followUps = (followUpsRes.data ?? []).map((row) =>
         mapFollowUpRow(row as Record<string, unknown>),
-      );
+      ).reverse();
       const invitations: StaffInvitation[] = (invitationsRes.data ?? []).map(
         (raw) => {
           const row = raw as Record<string, unknown>;
@@ -447,13 +468,7 @@ export function createSupabaseRepository(
         p_idempotency_key: input.idempotencyKey ?? null,
       });
       if (error || !data) {
-        const msg = error?.message ?? "Failed to create booking.";
-        const code = msg.includes("BOOKING_SLOT_CONFLICT")
-          ? "BOOKING_SLOT_CONFLICT"
-          : msg.includes("BOOKING_DOCTOR_ON_LEAVE")
-            ? "BOOKING_DOCTOR_ON_LEAVE"
-            : "BOOKING_CREATE_FAILED";
-        return { ok: false, code, error: msg };
+        return bookingFailure(error, "BOOKING_CREATE_FAILED", "Failed to create booking.");
       }
       const created = mapBookingRow(data as Record<string, unknown>);
       cachedBookings = [...cachedBookings, created];
@@ -498,11 +513,7 @@ export function createSupabaseRepository(
         .select("*")
         .single();
       if (error || !data) {
-        return {
-          ok: false,
-          code: "BOOKING_APPROVE_FAILED",
-          error: error?.message ?? "Failed to approve booking.",
-        };
+        return bookingFailure(error, "BOOKING_APPROVE_FAILED", "Failed to approve booking.");
       }
       await writeAudit(wsRes.data.clinicId, actor, "booking.approved", "booking", bookingId);
       return { ok: true, data: mapBookingRow(data as Record<string, unknown>) };
@@ -532,11 +543,7 @@ export function createSupabaseRepository(
         .select("*")
         .single();
       if (error || !data) {
-        return {
-          ok: false,
-          code: "BOOKING_REJECT_FAILED",
-          error: error?.message ?? "Failed to reject booking.",
-        };
+        return bookingFailure(error, "BOOKING_REJECT_FAILED", "Failed to reject booking.");
       }
       await writeAudit(wsRes.data.clinicId, actor, "booking.rejected", "booking", bookingId, {
         reason,
@@ -560,11 +567,7 @@ export function createSupabaseRepository(
         .select("*")
         .single();
       if (error || !data) {
-        return {
-          ok: false,
-          code: "BOOKING_UPDATE_FAILED",
-          error: error?.message ?? "Failed to return booking to review.",
-        };
+        return bookingFailure(error, "BOOKING_UPDATE_FAILED", "Failed to return booking to review.");
       }
       await writeAudit(
         wsRes.data.clinicId,
@@ -616,11 +619,7 @@ export function createSupabaseRepository(
         .select("*")
         .single();
       if (error || !data) {
-        return {
-          ok: false,
-          code: "BOOKING_RESCHEDULE_FAILED",
-          error: error?.message ?? "Failed to reschedule booking.",
-        };
+        return bookingFailure(error, "BOOKING_RESCHEDULE_FAILED", "Failed to reschedule booking.");
       }
       await writeAudit(
         wsRes.data.clinicId,
@@ -647,11 +646,7 @@ export function createSupabaseRepository(
         .select("*")
         .single();
       if (error || !data) {
-        return {
-          ok: false,
-          code: "BOOKING_STATUS_FAILED",
-          error: error?.message ?? "Failed to update booking status.",
-        };
+        return bookingFailure(error, "BOOKING_STATUS_FAILED", "Failed to update booking status.");
       }
       await writeAudit(
         wsRes.data.clinicId,
@@ -925,8 +920,9 @@ export function createSupabaseRepository(
       }
 
       let createdFollowUp: FollowUpTask | null = null;
+      let followUpError: string | undefined;
       if (input.followUpDate && cachedRules.autoCreateFollowUpOnSign) {
-        const { data: fuData } = await client
+        const { data: fuData, error: fuError } = await client
           .from("follow_up_tasks")
           .insert({
             clinic_id: wsRes.data.clinicId,
@@ -946,6 +942,7 @@ export function createSupabaseRepository(
           .select("*")
           .maybeSingle();
         if (fuData) createdFollowUp = mapFollowUpRow(fuData as Record<string, unknown>);
+        else followUpError = fuError?.message ?? "Follow-up was not saved.";
       }
 
       await writeAudit(
@@ -957,7 +954,7 @@ export function createSupabaseRepository(
         { contentHash: contentHash.slice(0, 12) },
       );
 
-      return { ok: true, data: { note, createdFollowUp } };
+      return { ok: true, data: { note, createdFollowUp, followUpError } };
     },
 
     async createFollowUp(input: CreateFollowUpInput, actor: ActorContext) {

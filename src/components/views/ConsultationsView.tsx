@@ -8,6 +8,7 @@ import {
   getIstDateKey,
 } from "@/src/lib/domain/ist-time";
 import { canSignClinicalNote } from "@/src/lib/domain/permissions";
+import { hasNoKnownAllergies } from "@/src/lib/domain/allergies";
 import { T } from "@/src/lib/i18n";
 import { useClinicStore } from "@/src/lib/store/ClinicStoreProvider";
 import type {
@@ -211,6 +212,14 @@ export function ConsultationsView({
       return;
     }
 
+    if (res.data.followUpError) {
+      pushToast(
+        `Note signed & locked for ${selectedPatient.fullName}, but the follow-up was not saved (${res.data.followUpError}). Add it in Follow-ups.`,
+        "error",
+      );
+      resetComposer(selectedPatient.id);
+      return;
+    }
     pushToast(
       res.data.createdFollowUp
         ? `Clinical note signed & locked for ${selectedPatient.fullName}. Follow-up scheduled for ${formatIstShortDate(res.data.createdFollowUp.dueAt)}.`
@@ -288,10 +297,10 @@ export function ConsultationsView({
 
           {selectedPatient && (
             <div
-              className={`allergy-banner ${selectedPatient.allergies.toLowerCase().includes("none") ? "clear" : ""}`}
+              className={`allergy-banner ${hasNoKnownAllergies(selectedPatient.allergies) ? "clear" : ""}`}
               style={{ marginTop: 14, marginBottom: 0 }}
             >
-              {selectedPatient.allergies.toLowerCase().includes("none")
+              {hasNoKnownAllergies(selectedPatient.allergies)
                 ? `✓ No known allergies on file · Language: ${selectedPatient.preferredLanguage}`
                 : `⚠ ALLERGY ALERT: ${selectedPatient.allergies} · Verify before prescribing`}
             </div>

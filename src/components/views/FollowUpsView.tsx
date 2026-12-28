@@ -86,7 +86,7 @@ export function FollowUpsView() {
     const note =
       task.channel === "STAFF_CALL"
         ? `Staff call outreach logged by ${actor.name}.`
-        : `${channelLabel} reminder queued by ${actor.name} — automatic delivery activates once messaging provider keys are configured.`;
+        : `Marked as contacted by ${actor.name} (${channelLabel}). The app did not send a message: messaging is not set up yet.`;
     const res = await updateFollowUpStatus(task.id, "CONTACTED", note);
     setBusyId(null);
     if (!res.ok) {
@@ -316,10 +316,10 @@ export function FollowUpsView() {
                           onClick={() => handleQueueOutreach(item)}
                         >
                           {item.state === "CONTACTED"
-                            ? "Queued ✓"
+                            ? "Contacted ✓"
                             : item.channel === "STAFF_CALL"
                               ? "Log call"
-                              : "Queue reminder"}
+                              : "Mark contacted"}
                         </button>
                         <button
                           type="button"

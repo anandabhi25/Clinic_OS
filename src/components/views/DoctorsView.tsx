@@ -136,7 +136,7 @@ export function DoctorsView({
     }
     setInviteEmail("");
     pushToast(
-      `Invitation queued for ${res.data.email} as ${formatRoleLabel(res.data.role)}.`,
+      `Invitation saved for ${res.data.email} as ${formatRoleLabel(res.data.role)}. No email is sent, so ask them to sign up with this address.`,
       "success",
     );
   }
